@@ -334,14 +334,10 @@ export class DualsenseAccess extends Input<DualsenseAccess> {
         // up to ~1s. Output reports sent during this window are silently
         // dropped, so re-invalidate memos to force re-sends.
         this.timers.push(
-          setTimeout(() => invalidateMemos(), 500) as unknown as ReturnType<
-            typeof setInterval
-          >
+          setTimeout(() => invalidateMemos(), 500)
         );
         this.timers.push(
-          setTimeout(() => invalidateMemos(), 1500) as unknown as ReturnType<
-            typeof setInterval
-          >
+          setTimeout(() => invalidateMemos(), 1500)
         );
       }
     });

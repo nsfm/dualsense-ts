@@ -1,6 +1,5 @@
 import type { HID } from "node-hid";
 import { ByteArray } from "../byte_array";
-import { ChargeStatus } from "../battery_state";
 import { mapAxis, mapTrigger, mapBatteryLevel } from "../hid_provider";
 import {
   AccessInput,
@@ -262,7 +261,7 @@ export abstract class AccessHIDProvider {
         buffer.readUint8(AccessInput.RAW_STICK_Y + offset)
       ),
       [AccessInputId.BatteryLevel]: mapBatteryLevel(batteryByte),
-      [AccessInputId.BatteryStatus]: (batteryByte >> 4) as ChargeStatus,
+      [AccessInputId.BatteryStatus]: batteryByte >> 4,
       [AccessInputId.ProfileId]: (profileByte & 0x07) || 1,
     };
   }
