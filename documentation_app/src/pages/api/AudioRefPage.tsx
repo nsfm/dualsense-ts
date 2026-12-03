@@ -31,6 +31,7 @@ const AudioRefPage: React.FC = () => (
         { name: "speakerMuted", type: "boolean", description: "Whether the speaker is muted" },
         { name: "headphoneMuted", type: "boolean", description: "Whether the headphone is muted" },
         { name: "microphoneMuted", type: "boolean", description: "Whether the microphone is muted" },
+        { name: "mutesTouched", type: "boolean", description: "True once any mute has been set or cleared here. No mute is sent to the controller before then", readonly: true },
       ]}
     />
 

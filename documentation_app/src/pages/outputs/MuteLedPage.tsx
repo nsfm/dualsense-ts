@@ -18,10 +18,11 @@ const MuteLedPage: React.FC = () => (
     <Prose>
       <p>
         The mute LED is the small orange indicator next to the mute button.
-        By default it's managed by the controller firmware - lit when muted,
-        off when unmuted. You can override this with{" "}
-        <Link to="/api/mute"><code>mute.setLed()</code></Link> to force it
-        on, pulsing, or off regardless of the actual mute state.
+        It normally shows whether the microphone is muted. The host sets
+        both the light and the mute, so you can drive the light yourself
+        with{" "}
+        <Link to="/api/mute"><code>mute.setLed()</code></Link>: on, pulsing,
+        or off, whatever the microphone is doing.
       </p>
     </Prose>
 
@@ -29,10 +30,10 @@ const MuteLedPage: React.FC = () => (
     <MuteLedDiagnostic />
 
     <HardwareNote>
-      Software overrides are temporary: pressing the physical mute button
-      returns the LED to firmware control. Your override will need to be
-      re-sent if you want to maintain it. The <code>ledMode</code> value
-      may desync from the actual controller state after user input.
+      An override lasts until the next press of the mute button. On Linux
+      the kernel&apos;s DualSense driver sets the LED again on every press,
+      so re-send your override if you want to keep it. The{" "}
+      <code>ledMode</code> value does not follow those presses.
     </HardwareNote>
 
     <SectionHeading>Overriding the LED</SectionHeading>
@@ -40,8 +41,9 @@ const MuteLedPage: React.FC = () => (
       <p>
         Use the{" "}
         <Link to="/api/enums"><code>MuteLedMode</code></Link> enum to set the
-        LED to a specific mode. Call <code>resetLed()</code> to return control
-        to the firmware.
+        LED to a specific mode. Call <code>resetLed()</code> to stop
+        overriding it. The light then stays as it is until the host next
+        sets it.
       </p>
     </Prose>
     <CodeBlock
@@ -51,25 +53,77 @@ controller.mute.setLed(MuteLedMode.On);    // solid orange
 controller.mute.setLed(MuteLedMode.Pulse); // slow pulse
 controller.mute.setLed(MuteLedMode.Off);   // force off
 
-// Return control to firmware
+// Stop overriding
 controller.mute.resetLed();`}
     />
+
+    <SectionHeading>Microphone Privacy</SectionHeading>
+    <Prose>
+      <p>
+        The mute button does not mute the microphone by itself. It is an
+        input, and the host decides what a press does. Sony&apos;s Linux
+        driver says so in its source: the driver is expected to read the
+        button and mute or unmute the microphone at the hardware level.
+      </p>
+      <p>
+        On Linux that driver handles every press. It toggles the mute and
+        the LED, and it keeps doing so while your application is connected.
+        We have only measured Linux. Where no system driver handles the
+        button, a press does nothing until an application acts on it.
+      </p>
+      <p>
+        <code>dualsense-ts</code> does not write the mute until you set an
+        audio mute or a power save flag, so connecting does not unmute a
+        microphone the user muted. To mute it yourself, call{" "}
+        <Link to="/outputs/audio"><code>audio.muteMicrophone()</code></Link>.
+        It sets the same flag the Linux driver does.
+      </p>
+      <p>
+        Someone who has pressed mute expects not to be heard. If your
+        application records from the controller&apos;s microphone, stop
+        recording while{" "}
+        <code>mute.status</code> is set, and unmute only when the user asks
+        for it. If you take over the LED, keep it truthful: a dark light
+        over a live microphone misleads the person holding the controller.
+      </p>
+    </Prose>
+    <CodeBlock
+      code={`// Stop capturing while the controller reports a mute
+controller.mute.status.on("change", ({ state }) => {
+  if (state) pauseRecording();
+  else resumeRecording();
+});
+
+// Mute the microphone from your application
+controller.audio.muteMicrophone(true);`}
+    />
+    <HardwareNote>
+      Firmware versions differ here. On a controller with 2025 firmware,
+      over USB, the mute that <code>audio.muteMicrophone()</code> sets
+      silenced the microphone completely, <code>mute.status</code> followed
+      it, and the light went out when the mute was cleared. Issue 705
+      reports that <code>setLed()</code> has no visible effect on that
+      firmware. On a controller with 2020 firmware, over Bluetooth,{" "}
+      <code>setLed()</code> alone changed <code>mute.status</code> while
+      the microphone stayed live.
+    </HardwareNote>
 
     <SectionHeading>Mute Status</SectionHeading>
     <Prose>
       <p>
-        The actual microphone mute state is tracked by{" "}
+        The mute state the controller reports is available as{" "}
         <code>mute.status</code>, a{" "}
-        <Link to="/api/momentary"><code>Momentary</code></Link> input. This
-        reflects whether the mic is muted at the hardware level. It updates
-        when the user presses the physical button, independent of any LED
-        overrides you've sent.
+        <Link to="/api/momentary"><code>Momentary</code></Link> input. It
+        changes when the host mutes or unmutes the microphone, which on
+        Linux happens on every press of the button.
       </p>
     </Prose>
     <HardwareNote>
-      If you've overridden the LED, the light no longer reflects the actual
-      mute state. Always read <code>mute.status.state</code> for the true
-      microphone on/off state, not the LED.
+      Read <code>mute.status.state</code>, not the LED, to learn whether
+      the user has muted. It is the controller&apos;s report and not proof
+      of silence: on older firmware it can follow the LED (see above). If
+      it matters that nothing is recorded, stop capturing in your own
+      audio path as well.
     </HardwareNote>
     <CodeBlock
       code={`// True when the microphone is muted

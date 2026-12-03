@@ -2,7 +2,27 @@
 
 Notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
 
-## [6.15.116] - 2026-12-01
+## [6.15.119] - 2026-12-03
+
+### Fixed
+
+- Connecting no longer puts the controller in rumble mode. The library sent a zero rumble command on connect and with every trigger effect change, and a rumble command of any strength mutes the controller's audio haptics until an unrelated output report follows. A rumble left running by an earlier session is still stopped on connect
+- Connecting no longer writes the power save byte. That write cleared the microphone mute, so a microphone the user had muted with the mute button came back on when the library attached. Power save flags and audio mutes are now sent once you set one, and restored on reconnect from then on. They share one byte, so setting any of them still sends the microphone mute as well
+- `audio.muteMicrophone()`, `muteSpeaker()` and `muteHeadphone()` no longer resend every volume and routing setting at the library's defaults
+- On older controller firmware (seen on update 2.04, from 2020), a rumble that followed a light bar, player LED or audio change lost its first output report, and a rumble shorter than about 70 ms did not play at all. The switch into rumble mode now goes out in a report of its own first
+
+### Changed
+
+- Half a second after a rumble stops, the controller is taken out of rumble mode, so audio haptics work between rumbles. Starting and stopping a rumble feel the same as before
+
+### Added
+
+- `DualsenseHID.releaseRumble()` takes the controller out of rumble mode and stops a rumble at once
+- `audio.mutesTouched` and `powerSave.touched` report whether anything has been set, which is when the library starts writing the power save byte
+- `yarn verify` stage for short rumbles after a light bar change
+- Docs: a microphone privacy section on the [mute LED page](https://nsfm.github.io/dualsense-ts/outputs/mute-led). The mute button does not mute by itself, and `mute.status` is not proof of silence on older firmware
+
+## [6.15.117] - 2026-12-03
 
 ### Fixed
 

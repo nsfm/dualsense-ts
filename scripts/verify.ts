@@ -500,6 +500,45 @@ function buildStages(ds: Dualsense): Stage[] {
     },
   });
 
+  // ── Rumble after a light bar change ─────────────────────────────
+  // A report that only changes the light bar takes the controller out of
+  // rumble mode. Older firmware ignores the motor values in the report that
+  // switches back, so a short rumble that follows a light bar change is the
+  // case most likely to go missing.
+  {
+    const colors = [
+      { r: 255, g: 0, b: 0 },
+      { r: 0, g: 255, b: 0 },
+    ];
+    let interval: ReturnType<typeof setInterval> | null = null;
+    let pending: ReturnType<typeof setTimeout>[] = [];
+    stages.push({
+      type: "confirm",
+      title: "Rumble — Short Taps After a Light Change",
+      prompt:
+        "The lightbar alternates between red and green.\nDo you feel one short tap after every color change?",
+      setup: () => {
+        let i = 0;
+        const step = () => {
+          ds.lightbar.set(colors[i % colors.length]);
+          i += 1;
+          pending = [
+            setTimeout(() => ds.rumble(1), 300),
+            setTimeout(() => ds.rumble(0), 340),
+          ];
+        };
+        step();
+        interval = setInterval(step, 1200);
+      },
+      teardown: () => {
+        if (interval) clearInterval(interval);
+        pending.forEach((timer) => { clearTimeout(timer); });
+        ds.rumble(0);
+        ds.lightbar.set({ r: 0, g: 0, b: 255 });
+      },
+    });
+  }
+
   // ── Trigger feedback ───────────────────────────────────────────
   stages.push({
     type: "confirm",
