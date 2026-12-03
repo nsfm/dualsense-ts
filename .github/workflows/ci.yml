@@ -123,6 +123,12 @@ jobs:
     if: (github.ref == 'refs/heads/main') && needs.lint.result == 'success' && needs.test.result == 'success' && needs.analyze.result == 'success'
     name: Publish
     runs-on: ubuntu-latest
+    env:
+      # setup-node writes an .npmrc that reads ${NODE_AUTH_TOKEN}, and yarn 1
+      # refuses to run any command while that variable is undefined.
+      # setup-node v6 exported a placeholder for this; v7 no longer does.
+      # The real token is still only set on the Publish step below.
+      NODE_AUTH_TOKEN: placeholder
     steps:
       - name: Checkout
         uses: actions/checkout@v7
