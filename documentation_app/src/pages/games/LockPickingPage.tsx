@@ -4,6 +4,7 @@ import { TriggerEffect, MuteLedMode } from "dualsense-ts";
 import type { TriggerFeedbackConfig } from "dualsense-ts";
 import { ControllerContext, hasWebHID } from "../../controller";
 import { CodeBlock } from "../../components/ui/CodeBlock";
+import { playTones, stopTones, chirp, thud, rest } from "./tones";
 
 /* ── Future ideas ───────────────────────────────────────────────────
  *
@@ -212,15 +213,8 @@ const RESULT_LABELS: Record<PickResult, string> = {
 import type { Dualsense } from "dualsense-ts";
 
 function playBrokenPickSound(controller: Dualsense) {
-  // 1kHz snap → stop → 100Hz thud
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "100hz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 20);
-    }, 10);
-  }, 60);
+  // 1kHz snap, a short gap, then a 100Hz thud
+  playTones(controller, [chirp(60), rest(10), thud(20)]);
 }
 
 function playPickRumble(controller: Dualsense) {
@@ -806,7 +800,7 @@ const LockPickingPage: React.FC = () => {
       controller?.lightbar?.set({ r: 0, g: 0, b: 255 });
       controller?.playerLeds?.clear();
       controller?.mute?.resetLed();
-      controller?.stopTestTone()?.catch(() => {});
+      if (controller) stopTones(controller);
       if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
     };
   }, [controller]);

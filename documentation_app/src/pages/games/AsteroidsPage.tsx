@@ -10,6 +10,7 @@ import { TriggerEffect, MuteLedMode } from "dualsense-ts";
 import type { Dualsense } from "dualsense-ts";
 import { ControllerContext, hasWebHID } from "../../controller";
 import { CodeBlock } from "../../components/ui/CodeBlock";
+import { playTones, stopTones, chirp, thud, rest } from "./tones";
 
 /* ── Types ──────────────────────────────────────────────────────── */
 
@@ -342,40 +343,23 @@ function splitAsteroid(parent: Asteroid, startId: number): Asteroid[] {
 /* ── Audio (speaker test tones) ────────────────────────────────── */
 
 function playFireSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 15);
+  playTones(controller, [chirp(15)]);
 }
 
 function playDestroySound(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 25);
+  playTones(controller, [thud(25)]);
 }
 
 function playSpreadSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 30);
+  playTones(controller, [chirp(30)]);
 }
 
 function playDeathSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 20);
-    }, 30);
-  }, 60);
+  playTones(controller, [thud(60), rest(30), chirp(20)]);
 }
 
 function playWaveClearSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 40);
-    }, 20);
-  }, 40);
+  playTones(controller, [chirp(40), rest(20), chirp(40)]);
 }
 
 /* ── Reducer ───────────────────────────────────────────────────── */
@@ -1433,7 +1417,7 @@ const AsteroidsPage: React.FC = () => {
       controller?.lightbar?.set({ r: 0, g: 0, b: 255 });
       controller?.playerLeds?.clear();
       controller?.mute?.resetLed();
-      controller?.stopTestTone()?.catch(() => {});
+      if (controller) stopTones(controller);
       cancelAnimationFrame(gameLoopRef.current);
     };
   }, [controller]);

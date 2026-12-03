@@ -156,6 +156,22 @@ await controller.stopTestTone();`}
       controller's DSP, not streamed from the host. The ~100 Hz tone only plays
       through the built-in speaker.
     </HardwareNote>
+    <Prose>
+      <p>
+        Starting a tone takes two feature reports and stopping one takes
+        another. Over Bluetooth each took 45 to 53 ms when the link was idle,
+        so a tone can need a tenth of a second to start. For a beep of a set
+        length, wait for <code>startTestTone()</code> before you time the
+        stop. A stop sent on a timer can reach the controller before the
+        start it belongs to, and the tone then keeps playing.
+      </p>
+    </Prose>
+    <CodeBlock
+      code={`// A short beep
+await controller.startTestTone("speaker", "1khz");
+await new Promise((resolve) => setTimeout(resolve, 30));
+await controller.stopTestTone();`}
+    />
 
     <SectionHeading>Audio Streaming</SectionHeading>
     <Prose>

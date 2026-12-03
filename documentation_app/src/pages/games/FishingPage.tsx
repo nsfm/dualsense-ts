@@ -11,6 +11,7 @@ import { TriggerEffect, MuteLedMode } from "dualsense-ts";
 import type { TriggerFeedbackConfig, Dualsense } from "dualsense-ts";
 import { ControllerContext, hasWebHID } from "../../controller";
 import { CodeBlock } from "../../components/ui/CodeBlock";
+import { playTones, stopTones, chirp, thud, rest } from "./tones";
 
 /* ── Types ──────────────────────────────────────────────────────── */
 
@@ -297,29 +298,19 @@ function speciesKeyOf(sp: FishSpecies): string {
 /* ── Audio (controller speaker via DSP test tones) ──────────────── */
 
 function playBiteSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 30);
+  playTones(controller, [chirp(30)]);
 }
 
 function playCatchSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 40);
-    }, 20);
-  }, 50);
+  playTones(controller, [thud(50), rest(20), chirp(40)]);
 }
 
 function playSnapSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 40);
+  playTones(controller, [thud(40)]);
 }
 
 function playEscapeSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 20);
+  playTones(controller, [thud(20)]);
 }
 
 /* ── Reducer ───────────────────────────────────────────────────── */
@@ -1683,7 +1674,7 @@ const FishingPage: React.FC = () => {
       controller?.lightbar?.set({ r: 0, g: 0, b: 255 });
       controller?.playerLeds?.clear();
       controller?.mute?.resetLed();
-      controller?.stopTestTone()?.catch(() => {});
+      if (controller) stopTones(controller);
       if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
       if (hookTimerRef.current) clearTimeout(hookTimerRef.current);
       if (resultTimerRef.current) clearTimeout(resultTimerRef.current);
