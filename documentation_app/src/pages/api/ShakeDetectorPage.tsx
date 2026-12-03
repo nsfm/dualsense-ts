@@ -46,7 +46,7 @@ const ShakeDetectorPage: React.FC = () => (
     <PropertiesTable
       properties={[
         { name: "threshold", type: "number", description: "Intensity (0–1) above which active becomes true. Default 0.15." },
-        { name: "windowSize", type: "number", description: "Number of samples in the analysis window. Larger = more precise frequency but slower acquisition. Default 256 (~1s at 250 Hz, ~3s at 84 Hz in browser)." },
+        { name: "windowSize", type: "number", description: "Number of samples in the analysis window. Larger = more precise frequency but slower acquisition. Default 256 (~1s at the 250 Hz a controller reports at over USB)." },
         { name: "sustain", type: "number", description: "Number of consecutive above-threshold frames required before active becomes true (and below-threshold to deactivate). Default 15 (~60ms at 250 Hz)." },
         { name: "freqStep", type: "number", description: "Frequency bin resolution in Hz. Smaller = finer but more bins to compute. Default 0.25." },
         { name: "freqMin", type: "number", description: "Minimum detectable frequency in Hz. Default 0.25." },
@@ -90,14 +90,20 @@ for (const bin of controller.shake.spectrum) {
     <Prose>
       <p>
         Larger windows give finer frequency resolution but take longer to
-        acquire enough data. At 84 Hz (typical browser delivery rate):
+        acquire enough data. Over USB a controller reports 250 times a
+        second:
       </p>
       <ul>
-        <li><strong>64 samples</strong> - ~0.8s, fast response, coarse frequency</li>
-        <li><strong>128 samples</strong> - ~1.5s, balanced</li>
-        <li><strong>256 samples</strong> - ~3s, good resolution (default)</li>
-        <li><strong>512 samples</strong> - ~6s, precise frequency analysis</li>
+        <li><strong>64 samples</strong> - ~0.25s, fast response, coarse frequency</li>
+        <li><strong>128 samples</strong> - ~0.5s, balanced</li>
+        <li><strong>256 samples</strong> - ~1s, good resolution (default)</li>
+        <li><strong>512 samples</strong> - ~2s, precise frequency analysis</li>
       </ul>
+      <p>
+        Over Bluetooth the report rate depends on the link, and the same
+        window covers more or less time. Read <code>inputRate</code> to
+        see the rate in use.
+      </p>
       <p>
         The <code>windowSize</code> can be changed at runtime, which resets the
         detector state.

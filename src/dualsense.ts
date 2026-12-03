@@ -41,6 +41,12 @@ import {
   type ShakeDetectorParams,
 } from "./motion";
 
+/**
+ * The controller's sensor clock counts thirds of a microsecond, so three
+ * million ticks to the second.
+ */
+const SENSOR_TICKS_PER_SECOND = 3_000_000;
+
 /** Settings for your Dualsense controller and each of its inputs */
 export interface DualsenseParams extends InputParams {
   /** Sets the source for HID events. Default: decide automatically */
@@ -144,12 +150,16 @@ export class Dualsense extends Input<Dualsense> {
    */
   public readonly shake: ShakeDetector;
 
-  /** Monotonic sensor timestamp in microseconds from the controller's clock.
-   *  Updated with each input report - useful for correlating motion sensor
-   *  readings with other inputs across frames. Wraps at 2^32 (~71.6 minutes). */
+  /**
+   * Sensor timestamp from the controller's clock, as the controller sends
+   * it: a 32-bit count of thirds of a microsecond. Updated with each input
+   * report, and useful for timing motion sensor readings. Divide a
+   * difference by 3,000,000 to get seconds. Wraps at 2^32, which is about
+   * every 23.9 minutes.
+   */
   public sensorTimestamp: number = 0;
 
-  /** Previous sensor timestamp for computing dt (microseconds). */
+  /** Previous sensor timestamp for computing dt, in the same ticks. */
   private prevSensorTimestamp = 0;
 
   /** Active interval timers, cleared on dispose */
@@ -572,14 +582,14 @@ export class Dualsense extends Input<Dualsense> {
     this.accelerometer.y[InputSet](state[InputId.AccelY]);
     this.accelerometer.z[InputSet](state[InputId.AccelZ]);
 
-    // Compute dt from the controller's hardware clock (microseconds).
-    // The timestamp wraps at 2^32 (~71.6 minutes).
+    // Compute dt from the controller's hardware clock, which counts thirds
+    // of a microsecond and wraps at 2^32 (about every 23.9 minutes).
     const ts = state[InputId.SensorTimestamp];
     if (this.prevSensorTimestamp !== 0 && ts !== 0) {
-      const dtMicro = ts >= this.prevSensorTimestamp
+      const ticks = ts >= this.prevSensorTimestamp
         ? ts - this.prevSensorTimestamp
         : 0xFFFFFFFF - this.prevSensorTimestamp + ts + 1;
-      const dt = dtMicro / 1_000_000;
+      const dt = ticks / SENSOR_TICKS_PER_SECOND;
 
       // Sanity check: skip if dt is unreasonable (>0.5s means we
       // probably missed reports or just reconnected).

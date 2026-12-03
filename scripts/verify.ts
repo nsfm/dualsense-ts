@@ -54,7 +54,7 @@ function renderHeader(ds: Dualsense): string {
   return (
     `${BOLD}${CYAN}dualsense-ts verification${RESET}\n` +
     `${DIM}${conn} · fw v${ver} · SBL v${sbl} · DSP ${fw.dspFirmwareVersion} · built ${fw.buildDate} ${fw.buildTime}${RESET}\n` +
-    `${DIM}${fi.colorName} · ${fi.boardRevision} · serial ${fi.serialNumber} · battery ${bat}% · sensor ${ts} µs${RESET}\n`
+    `${DIM}${fi.colorName} · ${fi.boardRevision} · serial ${fi.serialNumber} · battery ${bat}% · sensor ${(ts / 3_000_000).toFixed(1)} s${RESET}\n`
   );
 }
 

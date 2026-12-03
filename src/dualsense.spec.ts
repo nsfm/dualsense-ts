@@ -4,7 +4,9 @@ import {
   CommandScopeB,
   DefaultDualsenseHIDState,
   DualsenseHID,
+  DualsenseHIDState,
   HIDProvider,
+  InputId,
   LedOptions,
   PlayerID,
 } from "./hid";
@@ -102,5 +104,75 @@ describe("Dualsense LED output", () => {
         expect(report[PLAYER_LEDS]).toBe(PlayerID.Player4);
       }
     }
+  });
+});
+
+
+describe("Dualsense motion timing", () => {
+  let provider: RecordingProvider;
+  let controller: Dualsense;
+
+  /** The sensor clock counts thirds of a microsecond */
+  const TICKS_PER_SECOND = 3_000_000;
+  /** A controller on USB reports 250 times a second */
+  const RATE = 250;
+  const STEP = TICKS_PER_SECOND / RATE;
+
+  /** Deliver input reports spaced like a controller on USB */
+  function feed(
+    count: number,
+    sample: (seconds: number) => Partial<DualsenseHIDState>,
+    startTicks = 1_000_000,
+  ): void {
+    for (let i = 0; i < count; i++) {
+      provider.onData({
+        ...DefaultDualsenseHIDState,
+        // Gravity along the controller's vertical axis; 0.25 is 1 g.
+        [InputId.AccelY]: 0.25,
+        ...sample(i / RATE),
+        [InputId.SensorTimestamp]: (startTicks + i * STEP) % 2 ** 32,
+      });
+    }
+  }
+
+  beforeEach(() => {
+    provider = new RecordingProvider();
+    controller = new Dualsense({ hid: new DualsenseHID(provider) });
+  });
+
+  afterEach(() => {
+    controller.dispose();
+  });
+
+  it("reads the report rate from the sensor clock", () => {
+    feed(500, () => ({}));
+    expect(controller.shake.inputRate).toBeCloseTo(RATE, 0);
+  });
+
+  it("keeps time across a wrap of the sensor clock", () => {
+    feed(500, () => ({}), 2 ** 32 - 250 * STEP);
+    expect(controller.shake.inputRate).toBeCloseTo(RATE, 0);
+  });
+
+  it("turns as far as the gyroscope says", () => {
+    // 30 degrees a second about the vertical axis, for one second. A
+    // calibrated gyroscope value of 1 is 2000 degrees a second.
+    feed(RATE + 1, () => ({ [InputId.GyroY]: 30 / 2000 }));
+
+    const degrees = (radians: number) => (radians * 180) / Math.PI;
+    expect(Math.abs(degrees(controller.orientation.yaw))).toBeCloseTo(30, 0);
+    expect(Math.abs(degrees(controller.orientation.pitch))).toBeLessThan(1);
+    expect(Math.abs(degrees(controller.orientation.roll))).toBeLessThan(1);
+  });
+
+  it("reports a shake at its real frequency", () => {
+    // Four full back-and-forth movements a second, for two seconds, at
+    // about 2.4 g either way.
+    feed(2 * RATE, (t) => ({
+      [InputId.AccelX]: 0.6 * Math.sin(2 * Math.PI * 4 * t),
+    }));
+
+    expect(controller.shake.fundamental).toBeCloseTo(4, 0);
+    expect(controller.shake.frequency).toBeCloseTo(8, 0);
   });
 });

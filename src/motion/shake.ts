@@ -42,7 +42,7 @@ export interface FrequencyBin {
 export interface ShakeDetectorParams {
   /** Intensity (0–1) above which `.active` becomes true. Default 0.15. */
   threshold?: number;
-  /** Number of samples in the analysis window. Default 256 (~1s at 250 Hz, ~3s at 84 Hz in browser). */
+  /** Number of samples in the analysis window. Default 256 (~1s at the 250 Hz a controller reports at over USB). */
   windowSize?: number;
   /**
    * Number of consecutive above-threshold frames required before `.active`

@@ -328,12 +328,12 @@ const TimestampConnected: React.FC = () => {
 
   return (
     <TimestampRow>
-      <PropertyGroup $tip="Monotonic hardware clock in microseconds. Wraps at 2³² (~71.6 min). Use for precise motion integration.">
+      <PropertyGroup $tip="Hardware clock, in thirds of a microsecond. Wraps at 2³² (~23.9 min). Use for precise motion integration.">
         <InfoIcon>i</InfoIcon>
         <Label><Dim>controller.</Dim>sensorTimestamp</Label>
       </PropertyGroup>
       <TimestampVal $highlight={active}>
-        {ts.toLocaleString()} <span style={{ fontSize: 11, color: "rgba(191,204,214,0.3)" }}>µs</span>
+        {ts.toLocaleString()} <span style={{ fontSize: 11, color: "rgba(191,204,214,0.3)" }}>ticks</span>
       </TimestampVal>
     </TimestampRow>
   );
