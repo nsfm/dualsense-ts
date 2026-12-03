@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
+Notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [6.15.115] - 2026-12-01
 
 ### Fixed
 
