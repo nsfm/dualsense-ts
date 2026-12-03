@@ -52,7 +52,7 @@ yarn verify
 The script runs through two phases:
 
 1. **Input tests** - checklists that auto-clear as you press buttons, move sticks, use the touchpad, and shake the controller.
-2. **Output tests** - activates rumble, lightbar, trigger feedback, mute LED, and test tones one at a time. Press **Cross** to confirm each works, or **Triangle** to report a failure.
+2. **Output tests** - activates the lightbar, player LEDs, rumble, trigger feedback, mute LED, and test tones one at a time. Two of the LED stages change one set of LEDs while you watch that the other holds still. Press **Cross** to confirm each works, or **Triangle** to report a failure.
 
 A pass/fail summary is printed at the end. Contributors should run this against both USB and Bluetooth connections before submitting PRs that touch input handling or output commands.
 

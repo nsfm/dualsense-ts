@@ -17,6 +17,11 @@ export type ConnectionCallback = (connected: boolean) => void;
 
 const SCOPE_A = 1;
 const SCOPE_B = 2;
+/**
+ * LED option flags. A bitfield like the two scope bytes, so values written
+ * here by different commands are combined instead of replacing each other.
+ */
+const LED_OPTIONS = 39;
 
 interface CommandByte {
   index: number;
@@ -360,7 +365,11 @@ export class DualsenseHID {
 
     events.forEach(({ values }) => {
       values.forEach(({ index, value }) => {
-        usbReport[index] = value;
+        if (index === LED_OPTIONS) {
+          usbReport[index] |= value;
+        } else {
+          usbReport[index] = value;
+        }
       });
     });
 
@@ -439,7 +448,7 @@ export class DualsenseHID {
       values: [
         { index: 44, value: bitmask & 0x1f },
         { index: 43, value: brightness },
-        { index: 39, value: LedOptions.PlayerLedBrightness },
+        { index: LED_OPTIONS, value: LedOptions.PlayerLedBrightness },
       ],
     });
   }
@@ -507,13 +516,11 @@ export class DualsenseHID {
         { index: 45, value: r },
         { index: 46, value: g },
         { index: 47, value: b },
-      ],
-    });
-    // Override firmware animation to take direct control of the light bar
-    this.pendingCommands.push({
-      scope: { index: SCOPE_B, value: CommandScopeB.PlayerLeds },
-      values: [
-        { index: 39, value: LedOptions.Both },
+        // Override firmware animation to take direct control of the light bar.
+        // This must not claim the player LED scope or the brightness option:
+        // a report that flags either one applies bytes 43 and 44 as well, and
+        // they are zero here, which would switch the player LEDs off.
+        { index: LED_OPTIONS, value: LedOptions.Uninterruptible },
         { index: 42, value: pulse },
       ],
     });

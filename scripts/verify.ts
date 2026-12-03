@@ -11,7 +11,7 @@
 
 import { Dualsense } from "../src/dualsense";
 import { TriggerEffect } from "../src/elements/trigger_feedback";
-import { MuteLedMode } from "../src/hid/command";
+import { Brightness, MuteLedMode, PlayerID } from "../src/hid/command";
 import { formatFirmwareVersion } from "../src/hid/firmware_info";
 
 // ── Terminal helpers ─────────────────────────────────────────────────
@@ -338,6 +338,136 @@ function buildStages(ds: Dualsense): Stage[] {
       teardown: () => {
         if (interval) clearInterval(interval);
         ds.lightbar.set({ r: 0, g: 0, b: 255 });
+      },
+    });
+  }
+
+  // ── Player LEDs ────────────────────────────────────────────────
+  {
+    const patterns = [
+      PlayerID.Player1,
+      PlayerID.Player2,
+      PlayerID.Player3,
+      PlayerID.Player4,
+      PlayerID.All,
+    ];
+    let interval: ReturnType<typeof setInterval> | null = null;
+    stages.push({
+      type: "confirm",
+      title: "Player LEDs",
+      prompt:
+        "The five white LEDs below the touchpad should be stepping through:\n" +
+        "  ○ ○ ● ○ ○   ○ ● ○ ● ○   ● ○ ● ○ ●   ● ● ○ ● ●   ● ● ● ● ●\n" +
+        "Does it look correct?",
+      setup: () => {
+        let i = 0;
+        ds.playerLeds.setBrightness(Brightness.High);
+        ds.playerLeds.set(patterns[0]);
+        interval = setInterval(() => {
+          i = (i + 1) % patterns.length;
+          ds.playerLeds.set(patterns[i]);
+        }, 800);
+      },
+      teardown: () => {
+        if (interval) clearInterval(interval);
+        ds.playerLeds.clear();
+      },
+    });
+  }
+
+  // ── Player LED brightness ──────────────────────────────────────
+  {
+    const levels = [Brightness.High, Brightness.Medium, Brightness.Low];
+    let interval: ReturnType<typeof setInterval> | null = null;
+    stages.push({
+      type: "confirm",
+      title: "Player LED Brightness",
+      prompt:
+        "All five player LEDs should be lit, stepping through three\n" +
+        "brightness levels: bright, medium, dim.\nDo you see all three?",
+      setup: () => {
+        let i = 0;
+        ds.playerLeds.set(PlayerID.All);
+        ds.playerLeds.setBrightness(levels[0]);
+        interval = setInterval(() => {
+          i = (i + 1) % levels.length;
+          ds.playerLeds.setBrightness(levels[i]);
+        }, 1000);
+      },
+      teardown: () => {
+        if (interval) clearInterval(interval);
+        ds.playerLeds.clear();
+        ds.playerLeds.setBrightness(Brightness.High);
+      },
+    });
+  }
+
+  // ── LED interference: lightbar changes ─────────────────────────
+  // Each LED system is sent in its own partial output report. A report that
+  // flags a system it didn't fill in resets that system, so these two stages
+  // change one while the other is supposed to hold.
+  {
+    const colors = [
+      { r: 255, g: 0, b: 0 },
+      { r: 0, g: 255, b: 0 },
+      { r: 255, g: 255, b: 0 },
+      { r: 255, g: 0, b: 255 },
+    ];
+    let interval: ReturnType<typeof setInterval> | null = null;
+    stages.push({
+      type: "confirm",
+      title: "LED Interference — Lightbar Changing",
+      prompt:
+        "The lightbar should be cycling through colors while the player LEDs\n" +
+        "hold steady at  ● ○ ● ○ ●  and stay dim.\n" +
+        "Do the player LEDs stay lit and dim the whole time?",
+      setup: () => {
+        let i = 0;
+        ds.playerLeds.set(PlayerID.Player3);
+        ds.playerLeds.setBrightness(Brightness.Low);
+        ds.lightbar.set(colors[0]);
+        interval = setInterval(() => {
+          i = (i + 1) % colors.length;
+          ds.lightbar.set(colors[i]);
+        }, 500);
+      },
+      teardown: () => {
+        if (interval) clearInterval(interval);
+        ds.lightbar.set({ r: 0, g: 0, b: 255 });
+        ds.playerLeds.clear();
+        ds.playerLeds.setBrightness(Brightness.High);
+      },
+    });
+  }
+
+  // ── LED interference: player LEDs changing ─────────────────────
+  {
+    const patterns = [PlayerID.Player1, PlayerID.Player2, PlayerID.Player4];
+    const levels = [Brightness.High, Brightness.Low];
+    let interval: ReturnType<typeof setInterval> | null = null;
+    stages.push({
+      type: "confirm",
+      title: "LED Interference — Player LEDs Changing",
+      prompt:
+        "The player LEDs should be changing pattern and brightness while the\n" +
+        "lightbar holds a steady green.\n" +
+        "Does the lightbar stay green the whole time?",
+      setup: () => {
+        let i = 0;
+        ds.lightbar.set({ r: 0, g: 255, b: 0 });
+        ds.playerLeds.set(patterns[0]);
+        ds.playerLeds.setBrightness(levels[0]);
+        interval = setInterval(() => {
+          i += 1;
+          ds.playerLeds.set(patterns[i % patterns.length]);
+          ds.playerLeds.setBrightness(levels[i % levels.length]);
+        }, 500);
+      },
+      teardown: () => {
+        if (interval) clearInterval(interval);
+        ds.lightbar.set({ r: 0, g: 0, b: 255 });
+        ds.playerLeds.clear();
+        ds.playerLeds.setBrightness(Brightness.High);
       },
     });
   }

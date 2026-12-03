@@ -434,7 +434,7 @@ export abstract class HIDProvider {
       [InputId.Microphone]: (buffer.readUint8(54) & 2) > 0,
       [InputId.Headphone]: (buffer.readUint8(54) & 1) > 0,
       [InputId.BatteryLevel]: mapBatteryLevel(buffer.readUint8(53)),
-      [InputId.BatteryStatus]: (buffer.readUint8(53) >> 4) as ChargeStatus,
+      [InputId.BatteryStatus]: buffer.readUint8(53) >> 4,
     };
   }
 }

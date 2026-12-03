@@ -163,7 +163,7 @@ export abstract class Input<Type> implements AsyncIterator<Input<Type>> {
     const listeners = this[InputOnces].get(event) ?? [];
     this[InputOnces].set(event, []);
     listeners.forEach((callback) => {
-      callback(this, changed as Input<unknown>);
+      callback(this, changed);
     });
   }
 

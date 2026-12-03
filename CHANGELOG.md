@@ -1,6 +1,13 @@
 # Changelog
 
-All notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
+Notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
+
+## [6.15.115] - 2026-12-01
+
+### Fixed
+
+- Changing the light bar color, or triggering a light bar pulse, switched the player LEDs off and reset their brightness. Light bar updates no longer touch the player LEDs
+- The light bar's firmware-override option was dropped when the light bar and player LEDs were updated in the same output report
 
 ## [6.15.0] - 2026-04-15
 
