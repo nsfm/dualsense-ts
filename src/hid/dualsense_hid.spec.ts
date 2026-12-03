@@ -1,7 +1,9 @@
 import { DualsenseHID } from "./dualsense_hid";
 import { HIDProvider, DefaultDualsenseHIDState } from "./hid_provider";
+import { computeBluetoothReportChecksum } from "./bt_checksum";
 import {
   Brightness,
+  CommandScopeA,
   CommandScopeB,
   LedOptions,
   PlayerID,
@@ -9,7 +11,10 @@ import {
 } from "./command";
 
 /** Byte offsets in the USB output report */
+const SCOPE_A = 1;
 const SCOPE_B = 2;
+const MOTOR_RIGHT = 3;
+const MOTOR_LEFT = 4;
 const LED_OPTIONS = 39;
 const PULSE = 42;
 const BRIGHTNESS = 43;
@@ -54,6 +59,23 @@ describe("DualsenseHID output reports", () => {
     expect(provider.reports.length).toBe(before + 1);
     return provider.reports[before];
   }
+
+  /** Let the command loop run and return every report it sent */
+  async function flushAll(): Promise<Uint8Array[]> {
+    const before = provider.reports.length;
+    await jest.advanceTimersByTimeAsync(100);
+    return provider.reports.slice(before);
+  }
+
+  /** A USB report that sets nothing but the given first flags byte */
+  function bare(scopeA = 0): number[] {
+    const report = new Array<number>(48).fill(0);
+    report[0] = 0x02;
+    report[SCOPE_A] = scopeA;
+    return report;
+  }
+
+  const RUMBLE_FLAGS = CommandScopeA.HapticRumble | CommandScopeA.PrimaryRumble;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -169,9 +191,158 @@ describe("DualsenseHID output reports", () => {
     });
   });
 
+  describe("setRumble", () => {
+    it("writes both motors under the rumble flags", async () => {
+      hid.setRumble(200, 100);
+      const reports = await flushAll();
+      const report = reports[reports.length - 1];
+
+      expect(report[SCOPE_A]).toBe(RUMBLE_FLAGS);
+      expect(report[SCOPE_B]).toBe(CommandScopeB.MotorPower);
+      expect(report[MOTOR_LEFT]).toBe(200);
+      expect(report[MOTOR_RIGHT]).toBe(100);
+    });
+
+    it("switches to rumble mode in a report of its own first", async () => {
+      // Older firmware ignores the motor values in the report that makes the
+      // switch, so a rumble that starts in that report never plays.
+      hid.setRumble(200, 100);
+      const reports = await flushAll();
+
+      expect(reports).toHaveLength(2);
+      expect(Array.from(reports[0])).toEqual(bare(CommandScopeA.PrimaryRumble));
+      expect(reports[1][MOTOR_LEFT]).toBe(200);
+    });
+
+    it("does not switch again while rumble reports keep coming", async () => {
+      hid.setRumble(200, 100);
+      await flushAll();
+
+      hid.setRumble(150, 100);
+      expect(await flushAll()).toHaveLength(1);
+      hid.setRumble(0, 0);
+      expect(await flushAll()).toHaveLength(1);
+      hid.setRumble(10, 0);
+      expect(await flushAll()).toHaveLength(1);
+    });
+
+    it("switches again after a report without the rumble flags", async () => {
+      hid.setRumble(200, 100);
+      await flushAll();
+
+      // Any report without the mode flag takes the controller out of rumble mode.
+      hid.setLightbar(1, 2, 3);
+      expect(flush()[SCOPE_A]).toBe(0);
+
+      hid.setRumble(200, 100);
+      const reports = await flushAll();
+      expect(reports).toHaveLength(2);
+      expect(Array.from(reports[0])).toEqual(bare(CommandScopeA.PrimaryRumble));
+    });
+
+    it("switches again after a reconnect", async () => {
+      hid.setRumble(200, 100);
+      await flushAll();
+
+      provider.onConnect();
+      hid.setRumble(200, 100);
+      expect(await flushAll()).toHaveLength(2);
+    });
+
+    it("keeps other commands out of the mode switch", async () => {
+      hid.setRumble(200, 0);
+      hid.setLightbar(9, 8, 7);
+      const reports = await flushAll();
+
+      expect(reports).toHaveLength(2);
+      expect(Array.from(reports[0])).toEqual(bare(CommandScopeA.PrimaryRumble));
+      expect(reports[1][SCOPE_A]).toBe(RUMBLE_FLAGS);
+      expect(reports[1][SCOPE_B] & CommandScopeB.TouchpadLeds).toBeTruthy();
+      expect(reports[1][RED]).toBe(9);
+    });
+  });
+
+  describe("releaseRumble", () => {
+    it("sends a report that asks for nothing", async () => {
+      hid.setRumble(200, 100);
+      await flushAll();
+
+      hid.releaseRumble();
+      expect(Array.from(flush())).toEqual(bare());
+    });
+
+    it("sends that report when no rumble came before it", () => {
+      // This is what stops a rumble left running by an earlier session.
+      hid.releaseRumble();
+      expect(Array.from(flush())).toEqual(bare());
+    });
+
+    it("drops a rumble command that is still queued", () => {
+      hid.setRumble(200, 100);
+      hid.releaseRumble();
+      expect(Array.from(flush())).toEqual(bare());
+    });
+
+    it("leaves other queued commands in place", () => {
+      hid.setLightbar(1, 2, 3);
+      hid.setRumble(200, 100);
+      hid.releaseRumble();
+      const report = flush();
+
+      expect(report[SCOPE_A]).toBe(0);
+      expect(report[SCOPE_B]).toBe(CommandScopeB.TouchpadLeds);
+      expect(report[MOTOR_LEFT]).toBe(0);
+      expect(report[RED]).toBe(1);
+    });
+
+    it("gives way to a rumble command queued after it", async () => {
+      hid.releaseRumble();
+      hid.setRumble(50, 60);
+      const reports = await flushAll();
+
+      expect(reports).toHaveLength(2);
+      expect(reports[1][SCOPE_A]).toBe(RUMBLE_FLAGS);
+      expect(reports[1][MOTOR_LEFT]).toBe(50);
+      expect(reports[1][MOTOR_RIGHT]).toBe(60);
+    });
+
+    it("makes the next rumble switch modes again", async () => {
+      hid.setRumble(200, 100);
+      await flushAll();
+      hid.releaseRumble();
+      flush();
+
+      hid.setRumble(200, 100);
+      expect(await flushAll()).toHaveLength(2);
+    });
+  });
+
   describe("Bluetooth", () => {
     beforeEach(() => {
       provider.wireless = true;
+    });
+
+    it("frames the rumble mode switch as a full report", async () => {
+      hid.setRumble(200, 100);
+      const [select, rumble] = await flushAll();
+
+      for (const report of [select, rumble]) {
+        expect(report).toHaveLength(78);
+        expect(report[0]).toBe(0x31);
+        expect(report[1]).toBe(0x02);
+        const crc = computeBluetoothReportChecksum(report);
+        expect(Array.from(report.slice(74))).toEqual([
+          crc & 0xff,
+          (crc >>> 8) & 0xff,
+          (crc >>> 16) & 0xff,
+          (crc >>> 24) & 0xff,
+        ]);
+      }
+      expect(select[SCOPE_A + 1]).toBe(CommandScopeA.PrimaryRumble);
+      expect(Array.from(select.slice(SCOPE_A + 2, 74)).every((b) => b === 0)).toBe(true);
+      expect(rumble[SCOPE_A + 1]).toBe(RUMBLE_FLAGS);
+      expect(rumble[MOTOR_LEFT + 1]).toBe(200);
+      expect(rumble[MOTOR_RIGHT + 1]).toBe(100);
     });
 
     it("shifts the payload by one byte and keeps the same flags", () => {

@@ -41,6 +41,12 @@ import {
   type ShakeDetectorParams,
 } from "./motion";
 
+/**
+ * How long the output loop holds rumble mode after a rumble stops, in ticks.
+ * Half a second: the firmware's fade takes about a third of one.
+ */
+const RUMBLE_FADE_TICKS = 15;
+
 /** Settings for your Dualsense controller and each of its inputs */
 export interface DualsenseParams extends InputParams {
   /** Sets the source for HID events. Default: decide automatically */
@@ -325,7 +331,11 @@ export class Dualsense extends Input<Dualsense> {
       this.processHID(state);
     });
 
-    const rumbleMemo = { left: -1, right: -1 };
+    // `fade` counts the ticks left of holding rumble mode after a rumble
+    // stops. `release` is set while the controller may be in rumble mode,
+    // which includes a fresh connection: an earlier session can have left
+    // it there, still rumbling.
+    const rumbleMemo = { fade: 0, release: true };
     const triggerFeedbackMemo = { left: "", right: "" };
     const lightbarMemo = { key: "" };
     const playerLedsMemo = { key: "" };
@@ -335,7 +345,12 @@ export class Dualsense extends Input<Dualsense> {
     // are only sent once the user explicitly changes a setting.
     const initialAudioKey = this.audio.toKey();
     const audioMemo = { key: initialAudioKey, userChanged: false };
-    const powerSaveMemo = { key: "" };
+    // The power save byte is not written until the user sets a power save
+    // flag or an audio mute. It holds the microphone mute, which the
+    // operating system sets when the user presses the mute button, so
+    // writing the library's defaults on connect would unmute them. The memo
+    // is the value last sent on this connection, or -1 for none.
+    const powerSaveMemo = { value: -1 };
 
     // Mirror transport-level connect/disconnect into the connection Momentary,
     // and invalidate output memos on rising-edge connect so the output loop
@@ -348,7 +363,9 @@ export class Dualsense extends Input<Dualsense> {
         lightbarMemo.key = "";
         playerLedsMemo.key = "";
         muteLedMemo.mode = undefined;
-        powerSaveMemo.key = "";
+        rumbleMemo.fade = 0;
+        rumbleMemo.release = true;
+        powerSaveMemo.value = -1;
         if (audioMemo.userChanged) audioMemo.key = "";
       }
       // Reset motion helpers on both connect and disconnect so
@@ -380,39 +397,38 @@ export class Dualsense extends Input<Dualsense> {
       this.pendingBattery.peakLevel = 0;
     }, 1000));
 
-    /** Refresh output state (rumble + trigger feedback) */
+    /** Refresh output state */
     this.timers.push(setInterval(() => {
       if (!this.connection.active) return;
 
+      // The controller's actuators play either rumble or audio haptics, and
+      // a rumble command switches them to rumble. Any report without the
+      // rumble flags switches them back and stops a rumble in progress. So
+      // while the controller is meant to be in rumble mode, a rumble command
+      // goes out on every tick, and every report the loop sends carries the
+      // flags. Otherwise none does, and the actuators are left to audio.
       const leftRumble = this.left.rumble();
       const rightRumble = this.right.rumble();
-      // Always resend when rumble is active. The controller has an internal
-      // keepalive timeout (~5s) that stops the motors if not refreshed.
-      if (
-        leftRumble > 0 ||
-        rightRumble > 0 ||
-        leftRumble !== rumbleMemo.left ||
-        rightRumble !== rumbleMemo.right
-      ) {
+      if (leftRumble > 0 || rightRumble > 0) {
+        // The firmware also stops a rumble by itself, five seconds after
+        // the last rumble command.
         this.hid.setRumble(leftRumble * 255, rightRumble * 255);
-        rumbleMemo.left = leftRumble;
-        rumbleMemo.right = rightRumble;
+        rumbleMemo.fade = RUMBLE_FADE_TICKS;
+        rumbleMemo.release = true;
+      } else if (rumbleMemo.fade > 0) {
+        // Rumble has stopped. With the motors at zero in rumble mode the
+        // firmware fades it out, the way a motor spins down.
+        this.hid.setRumble(0, 0);
+        rumbleMemo.fade -= 1;
+      } else if (rumbleMemo.release) {
+        this.hid.releaseRumble();
+        rumbleMemo.release = false;
       }
 
       const leftFeedback = this.left.trigger.feedback;
       const rightFeedback = this.right.trigger.feedback;
       const leftKey = leftFeedback.toKey();
       const rightKey = rightFeedback.toKey();
-      const feedbackChanged =
-        leftKey !== triggerFeedbackMemo.left ||
-        rightKey !== triggerFeedbackMemo.right;
-
-      if (feedbackChanged) {
-        // Force rumble into the same batch so MotorPower scope bit is always present.
-        this.hid.setRumble(leftRumble * 255, rightRumble * 255);
-        rumbleMemo.left = leftRumble;
-        rumbleMemo.right = rightRumble;
-      }
 
       if (leftKey !== triggerFeedbackMemo.left) {
         this.hid.setLeftTriggerFeedback(leftFeedback.toBytes());
@@ -466,12 +482,15 @@ export class Dualsense extends Input<Dualsense> {
         audioMemo.key = audioKey;
       }
 
-      // Power save byte 10 combines audio mute flags with subsystem disable flags.
-      // Send when either source changes.
-      const psKey = `${this.audio.powerSaveFlags}|${this.powerSave.toKey()}`;
-      if (psKey !== powerSaveMemo.key) {
-        this.hid.setPowerSave(this.audio.powerSaveFlags | this.powerSave.flags);
-        powerSaveMemo.key = psKey;
+      // Power save byte 10 combines audio mute flags with subsystem disable
+      // flags. Once the user has set either kind, send the byte whenever it
+      // differs from what this connection last received.
+      if (this.audio.mutesTouched || this.powerSave.touched) {
+        const powerSave = this.audio.powerSaveFlags | this.powerSave.flags;
+        if (powerSave !== powerSaveMemo.value) {
+          this.hid.setPowerSave(powerSave);
+          powerSaveMemo.value = powerSave;
+        }
       }
     }, 1000 / 30));
   }

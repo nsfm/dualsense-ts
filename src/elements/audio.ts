@@ -22,6 +22,8 @@ export class Audio {
   private _beamForming = false;
   /** Per-subsystem mute flags */
   private _muteMask = 0;
+  /** Set once any mute has been set or cleared through this object */
+  private _mutesTouched = false;
 
   /** Get headphone volume as a fraction (0.0–1.0) */
   public get headphoneVolume(): number {
@@ -98,18 +100,21 @@ export class Audio {
 
   /** Mute the speaker */
   public muteSpeaker(muted = true): void {
+    this._mutesTouched = true;
     if (muted) this._muteMask |= PowerSave.MuteSpeaker;
     else this._muteMask &= ~PowerSave.MuteSpeaker;
   }
 
   /** Mute the headphone output */
   public muteHeadphone(muted = true): void {
+    this._mutesTouched = true;
     if (muted) this._muteMask |= PowerSave.MuteHeadphone;
     else this._muteMask &= ~PowerSave.MuteHeadphone;
   }
 
   /** Mute the microphone */
   public muteMicrophone(muted = true): void {
+    this._mutesTouched = true;
     if (muted) this._muteMask |= PowerSave.MuteMicrophone;
     else this._muteMask &= ~PowerSave.MuteMicrophone;
   }
@@ -156,8 +161,21 @@ export class Audio {
     return this._muteMask;
   }
 
-  /** Change-detection key for the output loop */
+  /**
+   * True once a mute has been set or cleared here, whatever its value. The
+   * output loop does not write the mutes before then, so a mute already on
+   * the controller, such as one set with the mute button, is left in place.
+   */
+  public get mutesTouched(): boolean {
+    return this._mutesTouched;
+  }
+
+  /**
+   * Change-detection key for the volume, routing and microphone settings.
+   * Mutes are left out: they travel in the power save byte, and the output
+   * loop tracks them through `powerSaveFlags`.
+   */
   public toKey(): string {
-    return `${this._headphoneVolume},${this._speakerVolume},${this._microphoneVolume},${this._output},${String(this._micSelect)},${this._micFlags},${String(this._micMode)},${this._preampGain},${String(this._beamForming)},${this._muteMask}`;
+    return `${this._headphoneVolume},${this._speakerVolume},${this._microphoneVolume},${this._output},${String(this._micSelect)},${this._micFlags},${String(this._micMode)},${this._preampGain},${String(this._beamForming)}`;
   }
 }

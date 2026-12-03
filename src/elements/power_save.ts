@@ -27,6 +27,8 @@ export interface PowerSaveOptions {
 export class PowerSaveControl {
   /** Bitfield of active PowerSave disable/mute flags */
   private _mask = 0;
+  /** Set once any flag has been set or reset through this object */
+  private _touched = false;
 
   /** Whether touch processing is enabled */
   public get touch(): boolean {
@@ -35,6 +37,7 @@ export class PowerSaveControl {
 
   /** Enable or disable touch processing */
   public set touch(enabled: boolean) {
+    this._touched = true;
     if (enabled) this._mask &= ~PowerSave.DisableTouch;
     else this._mask |= PowerSave.DisableTouch;
   }
@@ -46,6 +49,7 @@ export class PowerSaveControl {
 
   /** Enable or disable motion sensor processing */
   public set motion(enabled: boolean) {
+    this._touched = true;
     if (enabled) this._mask &= ~PowerSave.DisableMotion;
     else this._mask |= PowerSave.DisableMotion;
   }
@@ -57,6 +61,7 @@ export class PowerSaveControl {
 
   /** Enable or disable the haptic processor */
   public set haptics(enabled: boolean) {
+    this._touched = true;
     if (enabled) this._mask &= ~PowerSave.DisableHaptics;
     else this._mask |= PowerSave.DisableHaptics;
   }
@@ -68,6 +73,7 @@ export class PowerSaveControl {
 
   /** Enable or disable the audio processor */
   public set audio(enabled: boolean) {
+    this._touched = true;
     if (enabled) this._mask &= ~PowerSave.DisableAudio;
     else this._mask |= PowerSave.DisableAudio;
   }
@@ -79,6 +85,7 @@ export class PowerSaveControl {
 
   /** Mute or unmute haptic output without disabling the processor */
   public set hapticsMuted(muted: boolean) {
+    this._touched = true;
     if (muted) this._mask |= PowerSave.MuteHaptics;
     else this._mask &= ~PowerSave.MuteHaptics;
   }
@@ -94,7 +101,17 @@ export class PowerSaveControl {
 
   /** Reset all subsystems to their default (enabled/unmuted) state */
   public reset(): void {
+    this._touched = true;
     this._mask = 0;
+  }
+
+  /**
+   * True once any flag has been set or reset here, whatever its value. The
+   * output loop does not write the power save byte before then, so the
+   * controller keeps the state it already had.
+   */
+  public get touched(): boolean {
+    return this._touched;
   }
 
   /** Raw power save flags byte for the output loop */
