@@ -47,9 +47,17 @@ const hashTable = new Uint32Array([
   0x660951ba, 0x110e612c, 0x88073096, 0xff000000,
 ]);
 
-export function computeBluetoothReportChecksum(buffer: Uint8Array): number {
+/**
+ * Checksum for a Bluetooth output report: CRC-32 over the byte 0xA2 and then
+ * the first `length` bytes of the report. Report 0x31 is 78 bytes with the
+ * checksum in its last four, so its `length` is 74.
+ */
+export function computeBluetoothReportChecksum(
+  buffer: Uint8Array,
+  length: number = 74,
+): number {
   let result = 0xeada2d49 >>> 0;
-  for (let i = 0; i < 74; i++) {
+  for (let i = 0; i < length; i++) {
     const idx = ((result & 0xff) ^ (buffer[i] & 0xff)) & 0xff;
     result = (hashTable[idx] ^ (result >>> 8)) >>> 0;
   }

@@ -45,6 +45,26 @@ controller.right.rumble(0.3);   // right only
 controller.rumble(0);           // stop`}
     />
 
+    <SectionHeading>Haptics</SectionHeading>
+    <Prose>
+      <p>
+        Textures, tones and pulses played on the grip actuators as
+        waveforms, each of them a voice whose values can follow your game
+        state. Rumble plays through the same path once haptics are enabled,
+        evenly on both sides.{" "}
+        <Link to="/outputs/haptics">Haptics in detail.</Link>
+      </p>
+    </Prose>
+    <CodeBlock
+      code={`await controller.haptics.enable();
+
+const road = controller.haptics.texture({
+  frequency: 90,
+  intensity: () => car.speed,
+});
+controller.right.haptics.pulse({ frequency: 45, duration: 120 });`}
+    />
+
     <SectionHeading>Adaptive Triggers</SectionHeading>
     <Prose>
       <p>

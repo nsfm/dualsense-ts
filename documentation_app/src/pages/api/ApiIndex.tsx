@@ -239,6 +239,13 @@ const ApiIndex: React.FC = () => (
           and machine.
         </ClassDesc>
       </ClassCard>
+      <ClassCard to="/api/haptics">
+        <ClassName>Haptics</ClassName>
+        <ClassDesc>
+          Tones, textures and pulses on the grip actuators, as voices whose
+          values can change while they play.
+        </ClassDesc>
+      </ClassCard>
     </ClassGrid>
 
     <SectionTitle>Enums & Types</SectionTitle>
@@ -253,8 +260,8 @@ const ApiIndex: React.FC = () => (
       <ClassCard to="/api/types">
         <ClassName>Types</ClassName>
         <ClassDesc>
-          Magnitude, Force, Intensity, Radians, Degrees, RGB, and event callback
-          types.
+          Magnitude, Force, Intensity, Hertz, Milliseconds, Radians, Degrees,
+          RGB, and event callback types.
         </ClassDesc>
       </ClassCard>
     </ClassGrid>
