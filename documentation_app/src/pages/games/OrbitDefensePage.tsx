@@ -10,6 +10,7 @@ import { TriggerEffect, MuteLedMode } from "dualsense-ts";
 import type { Dualsense } from "dualsense-ts";
 import { ControllerContext, hasWebHID } from "../../controller";
 import { CodeBlock } from "../../components/ui/CodeBlock";
+import { playTones, stopTones, chirp, thud, rest } from "./tones";
 
 /* ── Types ──────────────────────────────────────────────────────── */
 
@@ -209,58 +210,38 @@ function makeExplosion(id: number, x: number, y: number, radius: number): Explos
 /* ── Audio (speaker test tones) ────────────────────────────────── */
 
 function playShieldClick(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 18);
+  playTones(controller, [chirp(18)]);
 }
 
 function playMissilePop(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 30);
+  playTones(controller, [chirp(30)]);
 }
 
 function playBaseHit(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 180);
+  playTones(controller, [thud(180)]);
 }
 
 function playEmpBurst(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 60);
-    }, 40);
-  }, 120);
+  playTones(controller, [thud(120), rest(40), chirp(60)]);
 }
 
 function playWaveClear(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 120);
-    }, 70);
-  }, 80);
+  playTones(controller, [chirp(80), rest(70), chirp(120)]);
 }
 
 function playVictory(controller: Dualsense) {
-  const steps = [0, 90, 160, 240];
-  steps.forEach((t, i) => {
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(
-        () => controller.stopTestTone().catch(() => {}),
-        i === steps.length - 1 ? 220 : 70,
-      );
-    }, t);
-  });
+  playTones(controller, [
+    chirp(70),
+    rest(20),
+    chirp(70),
+    chirp(70),
+    rest(10),
+    chirp(220),
+  ]);
 }
 
 function playGameOver(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 500);
+  playTones(controller, [thud(500)]);
 }
 
 /* ── Reducer ───────────────────────────────────────────────────── */
@@ -1459,7 +1440,7 @@ const OrbitDefensePage: React.FC = () => {
       controller?.lightbar?.set({ r: 0, g: 0, b: 255 });
       controller?.playerLeds?.clear();
       controller?.mute?.resetLed();
-      controller?.stopTestTone()?.catch(() => {});
+      if (controller) stopTones(controller);
       cancelAnimationFrame(gameLoopRef.current);
     };
   }, [controller]);

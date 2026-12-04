@@ -10,6 +10,7 @@ import { TriggerEffect, MuteLedMode } from "dualsense-ts";
 import type { Dualsense } from "dualsense-ts";
 import { ControllerContext, hasWebHID } from "../../controller";
 import { CodeBlock } from "../../components/ui/CodeBlock";
+import { playTones, stopTones, chirp, thud, rest } from "./tones";
 
 /* ═══════════════════════════════════════════════════════════════════
  * TYPES
@@ -1871,30 +1872,19 @@ function spawnSparks(
  * ═══════════════════════════════════════════════════════════════════ */
 
 function playHit(c: Dualsense) {
-  c.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => c.stopTestTone().catch(() => {}), 80);
+  playTones(c, [thud(80)]);
 }
 function playKill(c: Dualsense) {
-  c.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => c.stopTestTone().catch(() => {}), 25);
+  playTones(c, [chirp(25)]);
 }
 function playPickup(c: Dualsense) {
-  c.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => {
-    c.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      c.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => c.stopTestTone().catch(() => {}), 60);
-    }, 50);
-  }, 50);
+  playTones(c, [chirp(50), rest(50), chirp(60)]);
 }
 function playBombPlace(c: Dualsense) {
-  c.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => c.stopTestTone().catch(() => {}), 30);
+  playTones(c, [thud(30)]);
 }
 function playExplosion(c: Dualsense) {
-  c.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => c.stopTestTone().catch(() => {}), 160);
+  playTones(c, [thud(160)]);
 }
 // Gentle lub-dub pulse at ~55 BPM for critical-HP warning.
 function heartbeatIntensity(now: number): number {
@@ -1906,36 +1896,34 @@ function heartbeatIntensity(now: number): number {
 }
 
 function playDoorClear(c: Dualsense) {
-  c.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => c.stopTestTone().catch(() => {}), 45);
+  playTones(c, [chirp(45)]);
 }
 function playFloorClear(c: Dualsense) {
-  const steps = [0, 90, 180, 280];
-  steps.forEach((t, i) => {
-    setTimeout(() => {
-      c.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(
-        () => c.stopTestTone().catch(() => {}),
-        i === steps.length - 1 ? 220 : 70,
-      );
-    }, t);
-  });
+  playTones(c, [
+    chirp(70),
+    rest(20),
+    chirp(70),
+    rest(20),
+    chirp(70),
+    rest(30),
+    chirp(220),
+  ]);
 }
 function playDeath(c: Dualsense) {
-  c.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => c.stopTestTone().catch(() => {}), 500);
+  playTones(c, [thud(500)]);
 }
 function playVictory(c: Dualsense) {
-  const steps = [0, 140, 280, 420, 600];
-  steps.forEach((t, i) => {
-    setTimeout(() => {
-      c.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(
-        () => c.stopTestTone().catch(() => {}),
-        i === steps.length - 1 ? 300 : 100,
-      );
-    }, t);
-  });
+  playTones(c, [
+    chirp(100),
+    rest(40),
+    chirp(100),
+    rest(40),
+    chirp(100),
+    rest(40),
+    chirp(100),
+    rest(80),
+    chirp(300),
+  ]);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -3127,7 +3115,7 @@ const DescentPage: React.FC = () => {
       controller?.lightbar?.set({ r: 0, g: 0, b: 255 });
       controller?.playerLeds?.clear();
       controller?.mute?.resetLed();
-      controller?.stopTestTone()?.catch(() => {});
+      if (controller) stopTones(controller);
       cancelAnimationFrame(gameLoopRef.current);
     };
   }, [controller]);

@@ -73,6 +73,31 @@ describe("PowerSaveControl", () => {
     expect(ps.hapticsMuted).toBe(false);
   });
 
+  it("should report whether anything has been set", () => {
+    const ps = new PowerSaveControl();
+    expect(ps.touched).toBe(false);
+    expect(ps.motion).toBe(true);
+    expect(ps.touched).toBe(false);
+    // Setting a flag to its default counts: the caller has said what they want.
+    ps.motion = true;
+    expect(ps.touched).toBe(true);
+    expect(ps.flags).toBe(0);
+  });
+
+  it("should count a reset as setting", () => {
+    const ps = new PowerSaveControl();
+    ps.reset();
+    expect(ps.touched).toBe(true);
+  });
+
+  it("should count a bulk set as setting", () => {
+    const ps = new PowerSaveControl();
+    ps.set({});
+    expect(ps.touched).toBe(false);
+    ps.set({ muteHaptics: false });
+    expect(ps.touched).toBe(true);
+  });
+
   it("should produce a stable toKey for change detection", () => {
     const ps = new PowerSaveControl();
     const k1 = ps.toKey();

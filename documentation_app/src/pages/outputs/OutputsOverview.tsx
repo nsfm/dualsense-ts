@@ -150,7 +150,7 @@ controller.playerLeds.setBrightness(Brightness.High);
 
 // Mute LED override
 controller.mute.setLed(MuteLedMode.Pulse);
-controller.mute.resetLed(); // return to firmware control`}
+controller.mute.resetLed(); // stop overriding`}
     />
 
     <SectionHeading>Audio</SectionHeading>

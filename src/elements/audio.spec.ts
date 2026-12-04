@@ -112,4 +112,27 @@ describe("Audio", () => {
     const key2 = audio.toKey();
     expect(key1).not.toEqual(key2);
   });
+
+  it("should report whether a mute has been set", () => {
+    const audio = new Audio();
+    expect(audio.mutesTouched).toEqual(false);
+    audio.setSpeakerVolume(0.5);
+    expect(audio.mutesTouched).toEqual(false);
+    // Clearing a mute counts: the caller has said what they want.
+    audio.muteMicrophone(false);
+    expect(audio.mutesTouched).toEqual(true);
+    expect(audio.powerSaveFlags).toEqual(0);
+  });
+
+  it("should not change toKey when only a mute changes", () => {
+    // Mutes travel in the power save byte. If they changed this key, muting
+    // would also resend every volume and routing setting.
+    const audio = new Audio();
+    const key = audio.toKey();
+    audio.muteMicrophone();
+    audio.muteSpeaker();
+    audio.muteHeadphone();
+    expect(audio.toKey()).toEqual(key);
+    expect(audio.powerSaveFlags).not.toEqual(0);
+  });
 });

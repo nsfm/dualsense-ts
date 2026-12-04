@@ -10,6 +10,7 @@ import { TriggerEffect, MuteLedMode } from "dualsense-ts";
 import type { Dualsense } from "dualsense-ts";
 import { ControllerContext, hasWebHID } from "../../controller";
 import { CodeBlock } from "../../components/ui/CodeBlock";
+import { playTones, stopTones, chirp, thud, rest } from "./tones";
 
 /* ── Types ──────────────────────────────────────────────────────── */
 
@@ -367,41 +368,25 @@ function lightbarFromTilt(
 /* ── Audio (speaker test tones) ────────────────────────────────── */
 
 function playClickSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 12);
+  playTones(controller, [chirp(12)]);
 }
 
 function playThudSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "100hz").catch(() => {});
-  setTimeout(() => controller.stopTestTone().catch(() => {}), 140);
+  playTones(controller, [thud(140)]);
 }
 
 function playClearSound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => controller.stopTestTone().catch(() => {}), 80);
-    }, 80);
-  }, 60);
+  playTones(controller, [chirp(60), rest(80), chirp(80)]);
 }
 
 function playVictorySound(controller: Dualsense) {
-  controller.startTestTone("speaker", "1khz").catch(() => {});
-  setTimeout(() => {
-    controller.stopTestTone().catch(() => {});
-    setTimeout(() => {
-      controller.startTestTone("speaker", "1khz").catch(() => {});
-      setTimeout(() => {
-        controller.stopTestTone().catch(() => {});
-        setTimeout(() => {
-          controller.startTestTone("speaker", "1khz").catch(() => {});
-          setTimeout(() => controller.stopTestTone().catch(() => {}), 200);
-        }, 60);
-      }, 50);
-    }, 50);
-  }, 50);
+  playTones(controller, [
+    chirp(50),
+    rest(50),
+    chirp(50),
+    rest(60),
+    chirp(200),
+  ]);
 }
 
 /* ── Reducer ───────────────────────────────────────────────────── */
@@ -1332,7 +1317,7 @@ const TiltMazePage: React.FC = () => {
       controller?.lightbar?.set({ r: 0, g: 0, b: 255 });
       controller?.playerLeds?.clear();
       controller?.mute?.resetLed();
-      controller?.stopTestTone()?.catch(() => {});
+      if (controller) stopTones(controller);
       cancelAnimationFrame(gameLoopRef.current);
     };
   }, [controller]);
