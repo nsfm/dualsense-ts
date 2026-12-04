@@ -54,7 +54,7 @@ export const enum InputId {
   AccelY = "AccelY",
   AccelZ = "AccelZ",
 
-  /** Monotonic sensor timestamp in microseconds, from the controller's clock */
+  /** Sensor timestamp from the controller's clock, in thirds of a microsecond */
   SensorTimestamp = "SensorTimestamp",
 
   BatteryLevel = "BatteryLevel",
