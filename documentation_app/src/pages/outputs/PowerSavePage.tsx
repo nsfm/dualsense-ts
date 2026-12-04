@@ -135,7 +135,14 @@ controller.powerSave.audio = false;`}
     <HardwareNote>
       The controller does not report power save status back in the input
       report. <code>controller.powerSave</code> is always the authoritative
-      source of truth for which flags have been sent.
+      source of truth for which flags have been sent. Nothing is sent until
+      you set a flag here or an{" "}
+      <Link to="/outputs/audio">audio mute</Link>, so until then the
+      controller keeps the state it already had. After that the library
+      keeps the controller in step with your settings, including across
+      reconnects. All of these travel in one byte, which also holds the
+      microphone mute: the first flag you set unmutes the microphone unless
+      you have muted it with <code>audio.muteMicrophone()</code>.
     </HardwareNote>
 
     <SectionHeading>Battery Optimization Example</SectionHeading>

@@ -31,7 +31,18 @@ interface CommandByte {
 interface CommandEvent {
   scope: CommandByte;
   values: CommandByte[];
+  /** Set on the commands queued by setRumble, so releaseRumble can drop them */
+  rumble?: boolean;
 }
+
+/**
+ * Switches the actuators to rumble emulation and does nothing else.
+ * Sent in a report of its own before the first rumble report.
+ */
+const RUMBLE_SELECT: CommandEvent = {
+  scope: { index: SCOPE_A, value: CommandScopeA.PrimaryRumble },
+  values: [],
+};
 
 /** Coordinates a HIDProvider and tracks the latest HID state */
 export class DualsenseHID {
@@ -51,6 +62,12 @@ export class DualsenseHID {
   private identityRetryCount = 0;
   /** Queue of pending HID commands */
   private pendingCommands: CommandEvent[] = [];
+  /**
+   * True when the last report written asked for rumble emulation, which
+   * leaves the controller in rumble mode. Any report without that flag
+   * takes it back out.
+   */
+  private rumbleSelected = false;
   /** Most recent HID state of the device */
   public state: DualsenseHIDState = { ...DefaultDualsenseHIDState };
   /** Firmware and hardware information, populated after connection */
@@ -88,6 +105,8 @@ export class DualsenseHID {
       this.factoryFetch = undefined;
       this.identityResolved = false;
       this.cancelIdentityRetry();
+      // Nothing is known about the mode a newly attached controller is in.
+      this.rumbleSelected = false;
       this.connectionSubscribers.forEach((cb) => cb(true));
       void this.loadIdentity();
     };
@@ -98,22 +117,43 @@ export class DualsenseHID {
 
     this.commandTimer = setInterval(() => {
       if (this.pendingCommands.length > 0) {
-        (async () => {
-          const command = [...this.pendingCommands];
-          this.pendingCommands = [];
-          await provider.write(
-            DualsenseHID.buildFeatureReport(
-              command,
-              Boolean(provider.wireless),
-            ),
-          );
-        })().catch((err) => {
+        const commands = this.pendingCommands;
+        this.pendingCommands = [];
+        this.send(commands).catch((err) => {
           this.handleError(
             new Error(`HID write failed: ${JSON.stringify(err)}`),
           );
         });
       }
     }, 1000 / refreshRate);
+  }
+
+  /**
+   * Write one output report for a batch of commands. A batch that takes the
+   * controller into rumble mode is preceded by a report that only makes the
+   * switch.
+   */
+  private async send(commands: CommandEvent[]): Promise<void> {
+    const wireless = Boolean(this.provider.wireless);
+    const selectsRumble = commands.some(
+      ({ scope }) =>
+        scope.index === SCOPE_A &&
+        (scope.value & CommandScopeA.PrimaryRumble) !== 0,
+    );
+    const entering = selectsRumble && !this.rumbleSelected;
+    this.rumbleSelected = selectsRumble;
+
+    if (entering) {
+      // Older firmware switches to rumble mode on one report and only acts on
+      // motor values from the next. A rumble that starts in the report that
+      // makes the switch is ignored there, so the switch goes first.
+      await this.provider.write(
+        DualsenseHID.buildFeatureReport([RUMBLE_SELECT], wireless),
+      );
+    }
+    await this.provider.write(
+      DualsenseHID.buildFeatureReport(commands, wireless),
+    );
   }
 
   /** Stop the command flush loop and cancel pending identity retries */
@@ -399,7 +439,18 @@ export class DualsenseHID {
     return btReport;
   }
 
-  /** Set intensity for left and right rumbles */
+  /**
+   * Set intensity for left and right rumbles (0–255).
+   *
+   * This puts the controller in rumble mode, where its actuators play the
+   * firmware's rumble emulation and audio haptics are muted. It stays there
+   * until it receives a report without the rumble flags, so call
+   * {@link releaseRumble} when the rumble is over. Zero on both sides fades
+   * the rumble out and leaves the controller in rumble mode.
+   *
+   * The firmware stops a rumble by itself five seconds after the last rumble
+   * report, so a longer one has to be sent again before then.
+   */
   public setRumble(left: number, right: number): void {
     this.pendingCommands.push({
       scope: {
@@ -410,9 +461,30 @@ export class DualsenseHID {
         { index: 3, value: right },
         { index: 4, value: left },
       ],
+      rumble: true,
     });
     this.pendingCommands.push({
       scope: { index: SCOPE_B, value: CommandScopeB.MotorPower },
+      values: [],
+      rumble: true,
+    });
+  }
+
+  /**
+   * Take the controller out of rumble mode, handing its actuators back to
+   * audio haptics.
+   *
+   * A rumble that is still playing stops at once, without the short fade
+   * that follows `setRumble(0, 0)`. That includes one left running by an
+   * earlier session. Rumble commands that are queued and not yet sent are
+   * dropped.
+   */
+  public releaseRumble(): void {
+    this.pendingCommands = this.pendingCommands.filter(({ rumble }) => !rumble);
+    // Any report without the rumble flags does this. Queue one that sets
+    // nothing, so that a report goes out even if no other command is pending.
+    this.pendingCommands.push({
+      scope: { index: SCOPE_A, value: 0 },
       values: [],
     });
   }

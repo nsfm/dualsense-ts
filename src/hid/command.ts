@@ -80,7 +80,14 @@ export enum PowerSave {
 }
 
 export const enum CommandScopeA {
+  /** Apply the two rumble intensity bytes. Has no effect without PrimaryRumble. */
   HapticRumble = 0x01,
+  /**
+   * Rumble mode: play the firmware's rumble emulation on the actuators and
+   * mute audio haptics. Unlike the other flags, the controller reads this one
+   * from every report, so any report without it leaves rumble mode and stops
+   * a rumble in progress.
+   */
   PrimaryRumble = 0x02,
   RightTriggerFeedback = 0x04,
   LeftTriggerFeedback = 0x08,

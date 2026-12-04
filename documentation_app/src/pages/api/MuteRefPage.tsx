@@ -19,8 +19,8 @@ const MuteRefPage: React.FC = () => (
       properties={[
         { name: "state", type: "boolean", description: "True when the mute button is pressed (inherited from Momentary)" },
         { name: "active", type: "boolean", description: "Same as state" },
-        { name: "status", type: "Momentary", description: "Firmware-managed mute LED status", readonly: true },
-        { name: "ledMode", type: "MuteLedMode | undefined", description: 'Current software LED override: "Off", "On", or "Pulse". Undefined when firmware-controlled.' },
+        { name: "status", type: "Momentary", description: "Microphone mute state as reported by the controller", readonly: true },
+        { name: "ledMode", type: "MuteLedMode | undefined", description: 'Current software LED override: "Off", "On", or "Pulse". Undefined when not overridden.' },
       ]}
     />
 
@@ -28,7 +28,7 @@ const MuteRefPage: React.FC = () => (
     <MethodsTable
       methods={[
         { name: "setLed", signature: "setLed(mode: MuteLedMode): void", description: 'Override the mute LED: "Off", "On", or "Pulse".' },
-        { name: "resetLed", signature: "resetLed(): void", description: "Return LED control to firmware (default behavior)." },
+        { name: "resetLed", signature: "resetLed(): void", description: "Stop overriding the LED. It stays as it is until the host next sets it." },
       ]}
     />
 
@@ -53,7 +53,7 @@ controller.mute.setLed(MuteLedMode.On);    // Solid orange
 controller.mute.setLed(MuteLedMode.Pulse); // Pulsing
 controller.mute.setLed(MuteLedMode.Off);   // Force off
 
-// Return to firmware control
+// Stop overriding
 controller.mute.resetLed();`}
     />
   </ApiPage>

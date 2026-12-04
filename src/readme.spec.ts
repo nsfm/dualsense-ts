@@ -327,6 +327,10 @@ describe("README.md example snippets", () => {
     });
 
     it("should mute and unmute per-output", () => {
+      controller.audio.muteMicrophone(controller.mute.status.state);
+      expect(controller.audio.microphoneMuted).toBe(false);
+      expect(controller.audio.mutesTouched).toBe(true);
+
       controller.audio.muteSpeaker(true);
       expect(controller.audio.speakerMuted).toBe(true);
 

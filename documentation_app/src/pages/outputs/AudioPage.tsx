@@ -74,6 +74,20 @@ controller.audio.speakerMuted;    // false
 controller.audio.headphoneMuted;  // false
 controller.audio.microphoneMuted; // false`}
     />
+    <HardwareNote>
+      <code>muteMicrophone()</code> sets the mute that the operating system
+      sets when the user presses the mute button, so the two can overwrite
+      each other. The library sends no mute until you call one of the
+      methods above, and <code>microphoneMuted</code> reports what you
+      asked for, not what the controller is doing. The three mutes share
+      one byte with the{" "}
+      <Link to="/outputs/power-save">power save</Link> flags, so setting any
+      of them sends them all, and the microphone goes out unmuted unless
+      you have muted it. To keep a mute the controller already reports,
+      call <code>muteMicrophone(controller.mute.status.state)</code> first.
+      See <Link to="/outputs/mute-led">Microphone Privacy</Link> before you
+      unmute a microphone on the user&apos;s behalf.
+    </HardwareNote>
 
     <SectionHeading>Audio Routing</SectionHeading>
     <Prose>
