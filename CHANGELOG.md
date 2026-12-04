@@ -2,7 +2,7 @@
 
 Notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
 
-## [6.15.119] - 2026-12-03
+## [6.16.0] - 2026-12-03
 
 ### Fixed
 
