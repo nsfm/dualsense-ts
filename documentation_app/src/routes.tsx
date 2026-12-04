@@ -16,6 +16,7 @@ const ConnectionPage = React.lazy(() => import("./pages/inputs/ConnectionPage"))
 
 const OutputsOverview = React.lazy(() => import("./pages/outputs/OutputsOverview"));
 const RumblePage = React.lazy(() => import("./pages/outputs/RumblePage"));
+const HapticsPage = React.lazy(() => import("./pages/outputs/HapticsPage"));
 const LightbarPage = React.lazy(() => import("./pages/outputs/LightbarPage"));
 const PlayerLedsPage = React.lazy(() => import("./pages/outputs/PlayerLedsPage"));
 const MuteLedPage = React.lazy(() => import("./pages/outputs/MuteLedPage"));
@@ -86,6 +87,7 @@ export const routes: RouteObject[] = [
 
       { path: "outputs", element: <OutputsOverview /> },
       { path: "outputs/rumble", element: <RumblePage /> },
+      { path: "outputs/haptics", element: <HapticsPage /> },
       { path: "outputs/lightbar", element: <LightbarPage /> },
       { path: "outputs/player-leds", element: <PlayerLedsPage /> },
       { path: "outputs/mute-led", element: <MuteLedPage /> },

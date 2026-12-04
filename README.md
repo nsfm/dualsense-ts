@@ -11,7 +11,8 @@ Check out the **[interactive docs](https://nsfm.github.io/dualsense-ts/)**! Conn
 - **Automatic connection and reconnection** even when connection type changes
 - **[Multiplayer support](https://nsfm.github.io/dualsense-ts/multiplayer)**, allowing up to 31 connected controllers at a time
 - **Lighting control** covering [RGB light bars](https://nsfm.github.io/dualsense-ts/outputs/lightbar), [player LEDs](https://nsfm.github.io/dualsense-ts/outputs/player-leds), and [mute button](https://nsfm.github.io/dualsense-ts/outputs/mute-led)
-- **Full haptics control** over independent [left/right rumble](https://nsfm.github.io/dualsense-ts/outputs/rumble) and [trigger haptics](https://nsfm.github.io/dualsense-ts/outputs/trigger-effects)
+- **[Haptic feedback](https://nsfm.github.io/dualsense-ts/outputs/haptics)** on the grip actuators: textures, tones and pulses that follow your game state
+- **[Rumble](https://nsfm.github.io/dualsense-ts/outputs/rumble) and [adaptive triggers](https://nsfm.github.io/dualsense-ts/outputs/trigger-effects)**, each side controlled independently
 - **[Touchpad support](https://nsfm.github.io/dualsense-ts/inputs/touchpad)** with full multi-touch handling
 - **[Motion tracking](https://nsfm.github.io/dualsense-ts/inputs/motion)** via factory-calibrated gyroscope and accelerometer, with built-in [orientation tracking](https://nsfm.github.io/dualsense-ts/api/orientation) and [shake detection](https://nsfm.github.io/dualsense-ts/api/shake-detector)
 - **[Battery status](https://nsfm.github.io/dualsense-ts/inputs/battery)** including level and charging state
@@ -298,6 +299,42 @@ controller.right.trigger.on("change", (trigger) => {
   controller.right.rumble(trigger.pressure);
 });
 ```
+
+#### [Haptics](https://nsfm.github.io/dualsense-ts/outputs/haptics)
+
+The DualSense has no rumble motors. Each grip holds an actuator that plays a waveform, and rumble is the firmware playing a fixed tone through them. Haptics let you play your own. Every effect is a voice: starting one hands it back, and you can change it while it plays.
+
+```typescript
+// Nothing is sent until haptics are enabled
+await controller.haptics.enable();
+
+// Continuous voices play until stopped. A value can be a function,
+// which is read about fifty times a second while the voice plays.
+const road = controller.haptics.texture({
+  frequency: 90,
+  roughness: 0.5,
+  intensity: () => car.speed * surface.bumpiness,
+});
+const engine = controller.haptics.tone({ frequency: 40, intensity: 0.3 });
+engine.frequency = 55;
+
+// A pulse plays once, on both grips or on one
+controller.right.haptics.pulse({ frequency: 45, duration: 120 });
+
+// With a rate it repeats, and the rate can change at any time
+const flat = controller.left.haptics.pulse({
+  frequency: 55,
+  duration: 70,
+  rate: () => car.wheelTurnsPerSecond,
+});
+
+flat.stop();
+road.stop({ fade: 300 });
+```
+
+Haptics work over Bluetooth, in the browser and in Node.js, with nothing extra to install. USB is not supported yet: there `enable()` resolves to `false` and `controller.haptics.status` says why.
+
+While haptics are streaming, `controller.rumble()` plays through the same path. It mixes with your voices, and both grips play the same tone at the same strength, where firmware rumble is several times stronger on the left. If the stream stops, rumble goes back to the firmware by itself.
 
 #### [Adaptive Triggers](https://nsfm.github.io/dualsense-ts/outputs/trigger-effects)
 
