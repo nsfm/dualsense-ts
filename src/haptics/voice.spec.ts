@@ -55,14 +55,18 @@ function render(
   return { left, right };
 }
 
+// Ranges are often worked out from seconds, so they are rounded to whole samples here.
 const rms = (x: ArrayLike<number>, from = 0, to = x.length): number => {
+  const a = Math.round(from);
+  const b = Math.min(x.length, Math.round(to));
   let sum = 0;
-  for (let i = from; i < to; i++) sum += x[i] * x[i];
-  return Math.sqrt(sum / Math.max(1, to - from));
+  for (let i = a; i < b; i++) sum += x[i] * x[i];
+  return Math.sqrt(sum / Math.max(1, b - a));
 };
 const peak = (x: ArrayLike<number>, from = 0, to = x.length): number => {
+  const b = Math.min(x.length, Math.round(to));
   let max = 0;
-  for (let i = from; i < to; i++) max = Math.max(max, Math.abs(x[i]));
+  for (let i = Math.round(from); i < b; i++) max = Math.max(max, Math.abs(x[i]));
   return max;
 };
 /** Frequency of a steady tone, from the spacing of its upward zero crossings */
@@ -222,6 +226,30 @@ describe("HapticTexture", () => {
     expect(Array.from(a.left)).not.toEqual(Array.from(c.left));
   });
 
+  it("follows values that are set while it plays", () => {
+    const texture = new HapticTexture({ frequency: 60, roughness: 0.2 }, BOTH_GRIPS, 4);
+    const { left } = play(texture, 4, {
+      between: (seconds) => {
+        if (seconds < 2) return;
+        texture.frequency = 150;
+        texture.roughness = () => 0.2;
+        texture.intensity = () => 0.5;
+      },
+    });
+    expect(texture.frequency).toBe(150);
+    expect(texture.roughness).toBe(0.2);
+    expect(texture.intensity).toBe(0.5);
+    // Noise is ragged at any one frequency, so look at a few around the centre.
+    const around = (x: Float32Array, centre: number) =>
+      [-4, -2, 0, 2, 4].reduce((sum, offset) => sum + power(x, centre + offset, RATE), 0);
+    const early = left.subarray(0, 2 * RATE);
+    const late = left.subarray(2.2 * RATE);
+    expect(around(early, 60)).toBeGreaterThan(around(early, 150) * 10);
+    expect(around(late, 150)).toBeGreaterThan(around(late, 60) * 10);
+    expect(rms(late) / rms(early)).toBeGreaterThan(0.4);
+    expect(rms(late) / rms(early)).toBeLessThan(0.6);
+  });
+
   it("wanders in strength only when given variation", () => {
     const spread = (variation: number) => {
       const { left } = play(new HapticTexture({ frequency: 90, roughness: 0.8, variation }, BOTH_GRIPS, 3), 12);
@@ -256,7 +284,8 @@ describe("HapticPulse", () => {
     const starts = onsets(left).filter((i) => i < 2 * RATE);
 
     expect(starts).toHaveLength(8);
-    expect(starts[0]).toBe(1);
+    // at once: only the burst's own short rise comes first
+    expect(starts[0]).toBeLessThanOrEqual(3);
     for (let i = 1; i < starts.length; i++) {
       expect(starts[i] - starts[i - 1]).toBeCloseTo(RATE / 4, -1);
     }
@@ -328,6 +357,184 @@ describe("HapticPulse", () => {
     expect(even.peakSpread).toBeLessThan(0.01);
     expect(uneven.gapSpread).toBeGreaterThan(20);
     expect(uneven.peakSpread).toBeGreaterThan(0.1);
+  });
+});
+
+describe("HapticPulse made of noise", () => {
+  const crack = (roughness: number, duration = 200, seed = 11) =>
+    new HapticPulse({ frequency: 100, duration, roughness }, BOTH_GRIPS, seed);
+
+  it("spreads around its frequency instead of sitting on it", () => {
+    const spread = (roughness: number) => {
+      const { left } = play(crack(roughness, 600), 0.7);
+      return power(left, 100, RATE) / (power(left, 60, RATE) + power(left, 160, RATE));
+    };
+    // a clean tone is all at 100 Hz; a rough burst puts real energy either side
+    expect(spread(0)).toBeGreaterThan(spread(1) * 20);
+  });
+
+  it("is over when its duration is up, like any burst", () => {
+    const pulse = crack(1, 100);
+    const { left } = play(pulse, 0.4);
+    expect(peak(left, 0, RATE * 0.1)).toBeGreaterThan(0.2);
+    expect(peak(left, RATE * 0.1 + 2)).toBe(0);
+    expect(pulse.playing).toBe(false);
+  });
+
+  it("is at full strength from the start", () => {
+    // A narrow filter takes about 20 ms to fill at these settings. Without a
+    // run-in, the start of every burst would be much weaker than the rest,
+    // and a short burst would be nearly lost. This one is long enough that
+    // its envelope has only fallen by a fifth between the two windows.
+    let early = 0;
+    let late = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const { left } = play(crack(0.2, 2000, seed), 0.2);
+      early += rms(left, 0.005 * RATE, 0.025 * RATE);
+      late += rms(left, 0.1 * RATE, 0.12 * RATE);
+    }
+    expect(early / late).toBeGreaterThan(0.85);
+  });
+
+  it("is as strong at one roughness as at another", () => {
+    // Roughness is what a burst is made of. It should not also be a volume knob.
+    const strength = (roughness: number) => {
+      let total = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const { left } = play(crack(roughness, 2000, seed), 0.3);
+        total += rms(left, 30, 0.1 * RATE) ** 2;
+      }
+      return Math.sqrt(total / 40);
+    };
+    // 0.5, less what a burst this long has decayed in its first tenth of a
+    // second, and less the little that the mixer's soft limit takes off
+    for (const roughness of [0.1, 0.5, 1]) {
+      expect(strength(roughness)).toBeGreaterThan(0.38);
+      expect(strength(roughness)).toBeLessThan(0.47);
+    }
+  });
+
+  it("repeats and varies like any other pulse", () => {
+    const { left } = play(
+      new HapticPulse({ frequency: 120, duration: 40, roughness: 1, rate: 5 }, BOTH_GRIPS, 2),
+      2,
+    );
+    expect(onsets(left, 150).filter((i) => i < 2 * RATE)).toHaveLength(10);
+  });
+
+  it("can be changed while it repeats", () => {
+    const pulse = new HapticPulse({ frequency: 100, duration: 100, rate: 4 }, BOTH_GRIPS, 3);
+    expect(pulse.roughness).toBe(0);
+    const { left } = play(pulse, 2, {
+      between: (seconds) => {
+        if (seconds < 1) return;
+        pulse.frequency = () => 200;
+        pulse.intensity = 0.5;
+        pulse.roughness = () => 0.8;
+      },
+    });
+    expect(pulse.frequency).toBe(200);
+    expect(pulse.intensity).toBe(0.5);
+    expect(pulse.roughness).toBe(0.8);
+    // The first second is clean bursts at full strength. The bursts after
+    // it are rough and half as strong.
+    const early = left.subarray(0, RATE);
+    const late = left.subarray(RATE);
+    expect(peak(early)).toBeGreaterThan(0.9);
+    expect(rms(late)).toBeLessThan(rms(early) * 0.6);
+    expect(rms(late)).toBeGreaterThan(rms(early) * 0.2);
+  });
+});
+
+describe("HapticPulse attack and delay", () => {
+  it("swells over its attack and then dies away", () => {
+    const { left } = play(new HapticPulse({ frequency: 100, duration: 600, attack: 200 }, BOTH_GRIPS), 0.7);
+    const at = (seconds: number) => peak(left, (seconds - 0.02) * RATE, (seconds + 0.02) * RATE);
+    expect(at(0.05)).toBeLessThan(0.3);
+    expect(at(0.2)).toBeGreaterThan(0.9);
+    expect(at(0.1)).toBeGreaterThan(at(0.05));
+    expect(at(0.4)).toBeLessThan(at(0.2));
+    expect(peak(left, 0.6 * RATE + 2)).toBe(0);
+  });
+
+  it("is quick by default", () => {
+    const { left } = play(new HapticPulse({ frequency: 100, duration: 200 }, BOTH_GRIPS), 0.3);
+    expect(peak(left, 0, 0.01 * RATE)).toBeGreaterThan(0.8);
+  });
+
+  it("waits out its delay to the frame", () => {
+    const { left } = play(new HapticPulse({ frequency: 100, duration: 60, delay: 250 }, BOTH_GRIPS), 0.5);
+    const start = onsets(left)[0];
+    expect(peak(left, 0, 0.25 * RATE)).toBe(0);
+    expect(start).toBeGreaterThanOrEqual(0.25 * RATE);
+    expect(start).toBeLessThanOrEqual(0.25 * RATE + 3);
+  });
+
+  it("keeps two repeating pulses in step, one delay apart", () => {
+    // lub-dub: the same rate, the second voice 140 ms behind the first
+    const synth = new HapticSynth();
+    synth.flowing = true;
+    synth.add(new HapticPulse({ frequency: 50, duration: 60, rate: 1.25 }, LEFT_GRIP));
+    synth.add(new HapticPulse({ frequency: 70, duration: 50, rate: 1.25, delay: 140 }, RIGHT_GRIP));
+    const { left, right } = render(synth, 4);
+    // five beats in four seconds; a sixth would land right on the end
+    const lub = onsets(left, 200).filter((i) => i < 3.9 * RATE);
+    const dub = onsets(right, 200).filter((i) => i < 3.9 * RATE);
+
+    expect(lub.length).toBe(5);
+    expect(dub.length).toBe(5);
+    lub.forEach((start, i) => {
+      expect(dub[i] - start).toBeGreaterThanOrEqual(0.14 * RATE - 3);
+      expect(dub[i] - start).toBeLessThanOrEqual(0.14 * RATE + 3);
+    });
+  });
+
+  it("is still a single pulse while it waits", () => {
+    // with nothing being sent, a delayed one-off has nothing to wait for either
+    const synth = new HapticSynth();
+    const pulse = new HapticPulse({ frequency: 100, duration: 60, delay: 500 }, BOTH_GRIPS);
+    synth.add(pulse);
+    expect(pulse.playing).toBe(false);
+  });
+});
+
+describe("HapticPulse variation, from metronome to rain", () => {
+  /** Gaps between bursts, in seconds, over a long run */
+  const gaps = (variation: number, seed: number, rate = 8) => {
+    const { left } = play(
+      new HapticPulse({ frequency: 200, duration: 6, rate, variation }, BOTH_GRIPS, seed),
+      60,
+    );
+    const starts = onsets(left, 4).map((i) => i / RATE);
+    return starts.slice(1).map((t, i) => t - starts[i]);
+  };
+  const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+  const spread = (x: number[]) => {
+    const m = mean(x);
+    return Math.sqrt(mean(x.map((v) => (v - m) ** 2))) / m;
+  };
+
+  it("keeps the same rate on average however uneven it is", () => {
+    // 8 a second for a minute. Bursts that land on top of each other read as one.
+    expect(gaps(0, 1).length).toBeGreaterThanOrEqual(478);
+    expect(gaps(0.5, 1).length).toBeGreaterThan(430);
+    expect(gaps(1, 1).length).toBeGreaterThan(380);
+    expect(gaps(1, 1).length).toBeLessThan(520);
+  });
+
+  it("is a metronome at 0 and as irregular as rain at 1", () => {
+    expect(spread(gaps(0, 1))).toBeLessThan(0.01);
+    expect(spread(gaps(0.2, 1))).toBeGreaterThan(0.1);
+    expect(spread(gaps(0.2, 1))).toBeLessThan(0.35);
+    // waiting times with no memory have a spread equal to their mean
+    expect(spread(gaps(1, 1))).toBeGreaterThan(0.75);
+    expect(spread(gaps(1, 1))).toBeLessThan(1.25);
+  });
+
+  it("gives two voices their own rain", () => {
+    const a = gaps(1, 21);
+    const b = gaps(1, 22);
+    expect(a.slice(0, 20)).not.toEqual(b.slice(0, 20));
   });
 });
 

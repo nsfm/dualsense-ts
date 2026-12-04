@@ -84,7 +84,7 @@ export class GripHaptics {
   }
 
   /**
-   * A short burst: a thud, a click, a knock. Given a `rate` it repeats
+   * A short burst: a thud, a click, a crack. Given a `rate` it repeats
    * until stopped, and the rate can change at any time.
    *
    * @example
@@ -97,6 +97,15 @@ export class GripHaptics {
    *   frequency: 55,
    *   duration: 70,
    *   rate: () => car.wheelTurnsPerSecond,
+   * });
+   *
+   * // Rain: rough ticks that arrive at random
+   * const rain = controller.haptics.pulse({
+   *   frequency: 200,
+   *   duration: 12,
+   *   roughness: 0.6,
+   *   rate: 20,
+   *   variation: 1,
    * });
    * ```
    */

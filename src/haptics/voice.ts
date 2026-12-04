@@ -206,6 +206,35 @@ export abstract class HapticVoice {
   }
 }
 
+/** A band-pass filter around a frequency, as coefficients */
+interface BandPass {
+  b0: number;
+  a1: number;
+  a2: number;
+  /** RMS that white noise between -1 and 1 has after passing through */
+  expected: number;
+}
+
+/**
+ * The filter that turns white noise into a texture. Roughness widens the
+ * band: its Q runs from 12, which is close to a pure tone, down to 0.7.
+ */
+function bandPass(centre: Hertz, roughness: Intensity, sampleRate: Hertz): BandPass {
+  const frequency = Math.max(1, centre);
+  const q = 12 * Math.pow(0.7 / 12, roughness);
+  const w0 = (2 * Math.PI * frequency) / sampleRate;
+  const alpha = Math.sin(w0) / (2 * q);
+  const a0 = 1 + alpha;
+  return {
+    b0: alpha / a0,
+    a1: (-2 * Math.cos(w0)) / a0,
+    a2: (1 - alpha) / a0,
+    // White noise of variance 1/3 leaves this filter with variance
+    // pi * f0 / (3 * Q * fs).
+    expected: Math.sqrt((Math.PI * frequency) / (3 * q * sampleRate)),
+  };
+}
+
 /** Settings for {@link HapticTone} */
 export interface HapticToneOptions {
   /**
@@ -374,19 +403,9 @@ export class HapticTexture extends HapticVoice {
       sane(readLive(this.liveIntensity), 0, 1) *
       Math.max(0, 1 + variation * 0.6 * this.wander[0]);
 
-    // Band-pass around the centre. Roughness widens it: Q runs from 12 down to 0.7.
-    const q = 12 * Math.pow(0.7 / 12, roughness);
-    const w0 = (2 * Math.PI * Math.max(1, centre)) / sampleRate;
-    const alpha = Math.sin(w0) / (2 * q);
-    const a0 = 1 + alpha;
-    const b0 = alpha / a0;
-    const a1 = (-2 * Math.cos(w0)) / a0;
-    const a2 = (1 - alpha) / a0;
-
-    // White noise of variance 1/3 leaves this filter with variance
-    // pi * f0 / (3 * Q * fs). Scale so that full intensity has the same RMS
-    // whatever the frequency and roughness.
-    const expected = Math.sqrt((Math.PI * Math.max(1, centre)) / (3 * q * sampleRate));
+    // Scale so that full intensity has the same RMS whatever the frequency
+    // and roughness.
+    const { b0, a1, a2, expected } = bandPass(centre, roughness, sampleRate);
     const gain = (TEXTURE_LEVEL / expected) * intensity;
     let g = this.lastGain ?? gain;
     const gStep = (gain - g) / frames;
@@ -415,10 +434,23 @@ export class HapticTexture extends HapticVoice {
 export interface HapticPulseOptions {
   /** Pitch of the burst. Lower is a thud, higher is a tick */
   frequency: Live<Hertz>;
-  /** How long one burst rings */
+  /** How long one burst lasts */
   duration: Milliseconds;
   /** Strength, 0 to 1. Default 1 */
   intensity?: Live<Intensity>;
+  /**
+   * What the burst is made of. At 0, the default, it is a clean tone. Above
+   * that it spreads into a band of noise around the frequency, as a texture
+   * does: a crack, a crunch, a splash.
+   */
+  roughness?: Live<Intensity>;
+  /**
+   * How long the burst takes to reach full strength. Left out, it is as
+   * quick as it can be without clicking. A long attack makes a swell.
+   */
+  attack?: Milliseconds;
+  /** Wait this long before the first burst */
+  delay?: Milliseconds;
   /**
    * Bursts per second, repeating until the voice is stopped. Leave it out
    * for a single burst. The repeat follows the rate like a turning wheel:
@@ -427,7 +459,9 @@ export interface HapticPulseOptions {
    */
   rate?: Live<Hertz>;
   /**
-   * How uneven the repeats are in strength and timing, 0 to 1. Default 0
+   * How uneven the repeats are, 0 to 1. At 0 they are a metronome. At 1
+   * they are rain: bursts arrive at random, at the same rate on average,
+   * and vary in strength. Default 0
    */
   variation?: Intensity;
 }
@@ -436,26 +470,43 @@ interface Burst {
   /** Frames already played. Negative while the burst waits for its start. */
   age: number;
   frames: number;
+  /** Frames it takes to reach full strength */
+  attack: number;
   frequency: Hertz;
   intensity: number;
+  /** Filter and state for a burst made of noise. A clean tone has none. */
+  noise?: BandPass & { gain: number; x1: number; x2: number; y1: number; y2: number };
 }
 
 /** The most bursts one pulse voice will ring at once */
 const MAX_BURSTS = 8;
+/**
+ * RMS of a burst made of noise, whatever its roughness, so that roughness
+ * changes what a burst is made of and not how strong it is. This is hotter
+ * than a texture: a burst is over quickly, and the mixer's soft limit takes
+ * care of the few peaks that pass full scale.
+ */
+const BURST_NOISE_LEVEL = 0.5;
 
-/** A short burst: a thud, a click, a knock. With a rate, it repeats. */
+/** A short burst: a thud, a click, a crack. With a rate, it repeats. */
 export class HapticPulse extends HapticVoice {
   private liveFrequency: Live<Hertz>;
   private liveIntensity: Live<Intensity>;
+  private liveRoughness: Live<Intensity>;
   private liveRate?: Live<Hertz>;
-  /** How long one burst rings */
+  /** How long one burst lasts */
   public duration: Milliseconds;
-  /** How uneven the repeats are in strength and timing, 0 to 1 */
+  /** How long a burst takes to reach full strength, or undefined for as quick as it can be */
+  public attack?: Milliseconds;
+  /** How uneven the repeats are, 0 to 1 */
   public variation: Intensity;
 
   private readonly random: () => number;
   private readonly bursts: Burst[] = [];
-  /** Position of the wheel, 0 to 1. A burst fires each time it comes round. */
+  private readonly delay: Milliseconds;
+  /** Frames of the delay still to wait. Unknown until the sample rate is. */
+  private hold?: number;
+  /** Position of the wheel. A burst fires each time it reaches 1. */
   private wheel = 1;
   private fired = false;
 
@@ -464,8 +515,11 @@ export class HapticPulse extends HapticVoice {
     super(gains, 0);
     this.liveFrequency = options.frequency;
     this.liveIntensity = options.intensity ?? 1;
+    this.liveRoughness = options.roughness ?? 0;
     this.liveRate = options.rate;
     this.duration = options.duration;
+    this.attack = options.attack;
+    this.delay = options.delay ?? 0;
     this.variation = options.variation ?? 0;
     this.random = randomSource(seed);
   }
@@ -486,6 +540,14 @@ export class HapticPulse extends HapticVoice {
     this.liveIntensity = value;
   }
 
+  /** What the burst is made of: 0 is a clean tone, 1 is broad noise */
+  public get roughness(): Intensity {
+    return readLive(this.liveRoughness);
+  }
+  public set roughness(value: Live<Intensity>) {
+    this.liveRoughness = value;
+  }
+
   protected get selfEnding(): boolean {
     return this.liveRate === undefined;
   }
@@ -498,63 +560,102 @@ export class HapticPulse extends HapticVoice {
     this.liveRate = value;
   }
 
+  /** Start a burst `offset` frames into the block being rendered */
   private fire(offset: number, sampleRate: Hertz): void {
     const variation = sane(this.variation, 0, 1);
-    const frames = Math.max(2, Math.round((sane(this.duration, 1, 5000) / 1000) * sampleRate));
-    if (this.bursts.length >= MAX_BURSTS) this.bursts.shift();
-    this.bursts.push({
+    const frames = Math.max(2, Math.round((sane(this.duration, 1, 10000) / 1000) * sampleRate));
+    const quickest = Math.max(1, Math.min(frames * 0.1, 0.002 * sampleRate));
+    const attack =
+      this.attack === undefined
+        ? quickest
+        : clamp((sane(this.attack, 0, 10000) / 1000) * sampleRate, 1, frames * 0.9);
+    const frequency = playable(readLive(this.liveFrequency), sampleRate);
+    const roughness = sane(readLive(this.liveRoughness), 0, 1);
+
+    const burst: Burst = {
       age: -offset,
       frames,
-      frequency: playable(readLive(this.liveFrequency), sampleRate),
+      attack,
+      frequency,
       intensity:
-        sane(readLive(this.liveIntensity), 0, 1) * (1 - variation * 0.5 * this.random()),
-    });
-    // Uneven timing: start the next turn a little ahead or behind.
-    if (variation > 0) this.wheel += variation * 0.15 * (this.random() * 2 - 1);
+        sane(readLive(this.liveIntensity), 0, 1) * (1 - variation * 0.75 * this.random()),
+    };
+    if (roughness > 0) {
+      const filter = bandPass(frequency, roughness, sampleRate);
+      const noise = { ...filter, gain: BURST_NOISE_LEVEL / filter.expected, x1: 0, x2: 0, y1: 0, y2: 0 };
+      // A narrow filter takes a while to fill. Run it in before the burst
+      // starts, so that a short one is as strong as a long one.
+      const settle = Math.min(0.15 * sampleRate, (8 * sampleRate) / Math.max(1, frequency));
+      for (let i = 0; i < settle; i++) this.noiseSample(noise);
+      burst.noise = noise;
+    }
+    if (this.bursts.length >= MAX_BURSTS) this.bursts.shift();
+    this.bursts.push(burst);
+
+    // How far the wheel has to turn before the next burst. A metronome
+    // turns it exactly once. Rain waits a random time with the same mean.
+    const random = Math.min(6, -Math.log(1 - this.random()));
+    this.wheel -= 1 - variation + variation * random;
+  }
+
+  private noiseSample(noise: NonNullable<Burst["noise"]>): number {
+    const x0 = this.random() * 2 - 1;
+    const y0 = noise.b0 * x0 - noise.b0 * noise.x2 - noise.a1 * noise.y1 - noise.a2 * noise.y2;
+    noise.x2 = noise.x1;
+    noise.x1 = x0;
+    noise.y2 = noise.y1;
+    noise.y1 = y0;
+    return y0 * noise.gain;
   }
 
   protected fill(out: Float32Array, sampleRate: Hertz): boolean {
     const frames = out.length;
     out.fill(0);
 
-    if (this.liveRate === undefined) {
-      if (!this.fired) {
-        this.fired = true;
-        this.fire(0, sampleRate);
-      }
-    } else {
-      const rate = sane(readLive(this.liveRate), 0, sampleRate / 4);
-      const step = rate / sampleRate;
-      if (step > 0) {
-        for (let i = 0; i < frames; i++) {
-          if (this.wheel >= 1) {
-            this.wheel -= 1;
-            this.fire(i, sampleRate);
+    // Sit out the delay, which may end part way through this block.
+    this.hold ??= Math.round((sane(this.delay, 0, 60000) / 1000) * sampleRate);
+    const begin = Math.min(frames, this.hold);
+    this.hold -= begin;
+
+    if (begin < frames) {
+      if (this.liveRate === undefined) {
+        if (!this.fired) {
+          this.fired = true;
+          this.fire(begin, sampleRate);
+        }
+      } else {
+        const rate = sane(readLive(this.liveRate), 0, sampleRate / 4);
+        const step = rate / sampleRate;
+        if (step > 0) {
+          for (let i = begin; i < frames; i++) {
+            if (this.wheel >= 1) this.fire(i, sampleRate);
+            this.wheel += step;
           }
-          this.wheel += step;
         }
       }
     }
 
     for (let b = this.bursts.length - 1; b >= 0; b--) {
       const burst = this.bursts[b];
-      // A quick rise, then a decay that reaches a hundredth by the end.
-      const attack = Math.max(1, Math.min(burst.frames * 0.1, 0.002 * sampleRate));
-      const decay = burst.frames / 4.6;
+      const { attack, noise } = burst;
+      // A smooth rise, then a decay that reaches a hundredth by the end.
+      const decay = Math.max(1, (burst.frames - attack) / 4.6);
       const turn = (2 * Math.PI * burst.frequency) / sampleRate;
       const start = Math.max(0, -burst.age);
       const end = Math.min(frames, burst.frames - burst.age);
       for (let i = start; i < end; i++) {
         const n = burst.age + i;
-        const envelope = n < attack ? n / attack : Math.exp(-(n - attack) / decay);
-        out[i] += Math.sin(turn * n) * envelope * burst.intensity;
+        const envelope =
+          n < attack ? 0.5 - 0.5 * Math.cos((Math.PI * n) / attack) : Math.exp(-(n - attack) / decay);
+        const body = noise ? this.noiseSample(noise) : Math.sin(turn * n);
+        out[i] += body * envelope * burst.intensity;
       }
       burst.age += frames;
       if (burst.age >= burst.frames) this.bursts.splice(b, 1);
     }
 
     // A single pulse is over once its burst has rung out.
-    return this.liveRate !== undefined || this.bursts.length > 0;
+    return this.liveRate !== undefined || this.bursts.length > 0 || !this.fired;
   }
 }
 
