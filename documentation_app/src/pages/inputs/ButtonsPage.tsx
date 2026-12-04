@@ -114,9 +114,10 @@ controller.dpad.up.on("press", () => console.log("Up!"));`}
 
     <SectionHeading>Utility Buttons</SectionHeading>
     <HardwareNote>
-      Pressing the mute button always toggles the{" "}
-      <Link to="/outputs/mute-led">mute LED</Link> at the hardware level,
-      regardless of any software configuration.
+      On Linux, pressing the mute button always toggles the microphone mute
+      and the <Link to="/outputs/mute-led">mute LED</Link>. The
+      kernel&apos;s driver does this, whatever your application has
+      configured.
     </HardwareNote>
     <DemoLabel>Live State</DemoLabel>
     <DemoArea style={{ padding: 0, border: "none", background: "none", minHeight: 0 }}>

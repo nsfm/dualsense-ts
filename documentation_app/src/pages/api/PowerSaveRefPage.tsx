@@ -22,6 +22,7 @@ const PowerSaveRefPage: React.FC = () => (
         { name: "audio", type: "boolean", description: "Whether the audio DSP is enabled (default: true)" },
         { name: "hapticsMuted", type: "boolean", description: "Whether haptic output is muted (processor still runs). Default: false" },
         { name: "flags", type: "number", description: "Raw power save bitfield sent to the controller" },
+        { name: "touched", type: "boolean", description: "True once any flag has been set or reset here. Nothing is sent to the controller before then", readonly: true },
       ]}
     />
 

@@ -389,12 +389,12 @@ import { MuteLedMode } from "dualsense-ts";
 controller.mute.setLed(MuteLedMode.On); // Solid on
 controller.mute.setLed(MuteLedMode.Pulse); // Slow pulse
 controller.mute.setLed(MuteLedMode.Off); // Force off
-controller.mute.resetLed(); // Return control to firmware
+controller.mute.resetLed(); // Stop overriding
 ```
 
 The `{r, g, b}` format is compatible with popular color libraries. Pass the output of `colord().toRgb()`, `tinycolor().toRgb()`, or `Color().object()` straight to `lightbar.set()`.
 
-By default the mute LED is managed by the controller firmware (toggled by the physical button). Use `setLed()` to override with a specific mode, and `resetLed()` to hand control back. A physical button press will also return the LED to firmware control.
+The mute LED normally shows whether the microphone is muted. The host sets it, along with the mute itself, when the mute button is pressed. Use `setLed()` to override it with a specific mode, and `resetLed()` to stop overriding. On Linux the kernel's driver sets the LED again on the next press of the button.
 
 #### [Audio Peripherals](https://nsfm.github.io/dualsense-ts/outputs/audio)
 
@@ -412,12 +412,13 @@ controller.microphone.on("change", ({ state }) => {
 controller.headphone.state; // true when headphones are plugged in
 controller.microphone.state; // true when a microphone is available
 
-// `mute.status` is true when the user has muted the microphone
-// Usually it's tied to the LED state, unless you've overridden the LED
+// `mute.status` is true when the controller reports the microphone as muted
 controller.mute.status.on("change", ({ state }) => {
   console.log(`Mute: ${state ? "muted" : "unmuted"}`);
 });
 ```
+
+The mute button does not mute the microphone by itself. The host does, and on Linux the kernel's driver handles every press. `dualsense-ts` does not write the mute until you set an audio mute or a power save flag, so connecting does not unmute anyone. If your application records from the controller's microphone, stop recording while `mute.status` is set, and unmute only when the user asks. The [mute LED docs](https://nsfm.github.io/dualsense-ts/outputs/mute-led) cover the details and how firmware versions differ.
 
 #### [Audio Control](https://nsfm.github.io/dualsense-ts/outputs/audio)
 
@@ -437,6 +438,9 @@ controller.audio.setOutput(AudioOutput.Headphone); // Headphone only (default)
 controller.audio.setOutput(AudioOutput.Split); // Left: headphone, right: speaker
 
 // Per-output muting
+// The mutes share one byte, so setting any of them sends all three.
+// To carry over a microphone mute the controller already reports, set it first:
+controller.audio.muteMicrophone(controller.mute.status.state);
 controller.audio.muteSpeaker(true);
 controller.audio.muteHeadphone(true);
 controller.audio.muteMicrophone(true);
