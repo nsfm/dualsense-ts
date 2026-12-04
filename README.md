@@ -328,9 +328,21 @@ const flat = controller.left.haptics.pulse({
   rate: () => car.wheelTurnsPerSecond,
 });
 
+// Roughness makes a pulse out of texture. Variation makes its repeats
+// uneven: at 1 they arrive at random, like rain
+const rain = controller.haptics.pulse({
+  frequency: 200,
+  duration: 12,
+  roughness: 0.6,
+  rate: () => storm.heaviness * 30,
+  variation: 1,
+});
+
 flat.stop();
 road.stop({ fade: 300 });
 ```
+
+A pulse can also swell (`attack`) and wait (`delay`). The [haptics page](https://nsfm.github.io/dualsense-ts/outputs/haptics) builds a gunshot, a heartbeat and a metal grate bridge out of these, with a playground to feel them in.
 
 Haptics work over Bluetooth, in the browser and in Node.js, with nothing extra to install. USB is not supported yet: there `enable()` resolves to `false` and `controller.haptics.status` says why.
 
@@ -875,4 +887,7 @@ This is a BlueZ-specific issue; Windows and macOS pair without any fuss. The sta
 - [nowrep](https://github.com/nowrep)'s [dualsensectl](https://github.com/nowrep/dualsensectl) - DualSense firmware info reference
 - [chronovore](https://sr.ht/~chronovore)'s [titania](https://sr.ht/~chronovore/titania/) - DualSense Access HID protocol reference
 - [jfedor](https://github.com/jfedor2)'s [PS Access Profiles](https://www.jfedor.org/ps-access/) - DualSense Access profile format reference
+- [egormanga](https://github.com/egormanga)'s [SAxense](https://github.com/egormanga/SAxense) - DualSense Bluetooth haptics report reference
+- [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng) - DualSense Bluetooth haptics report reference
+- [awalol](https://github.com/awalol)'s [DS5Dongle](https://github.com/awalol/DS5Dongle) - DualSense Bluetooth haptics and audio report reference
 - [Contributors to `dualsense-ts` on Github](https://github.com/nsfm/dualsense-ts/graphs/contributors)

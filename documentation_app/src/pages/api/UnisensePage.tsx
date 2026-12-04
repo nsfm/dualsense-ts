@@ -23,6 +23,13 @@ const UnisensePage: React.FC = () => (
       ]}
     />
 
+    <SectionHeading>Outputs</SectionHeading>
+    <PropertiesTable
+      properties={[
+        { name: "haptics", type: "GripHaptics", description: "Tones, textures and pulses on this side's grip actuator", readonly: true },
+      ]}
+    />
+
     <SectionHeading>Methods</SectionHeading>
     <MethodsTable
       methods={[

@@ -25,8 +25,11 @@ const HapticsPage: React.FC = () => (
         single thud under one hand.
       </p>
       <p>
-        Everything goes through <code>controller.haptics</code>. Nothing is
-        sent until you call <code>enable()</code>.
+        Everything goes through{" "}
+        <Link to="/api/haptics">
+          <code>controller.haptics</code>
+        </Link>
+        . Nothing is sent until you call <code>enable()</code>.
       </p>
     </Prose>
 
@@ -78,7 +81,7 @@ const road = controller.haptics.texture({
   variation: 0.3,  // how much it wanders by itself
 });
 
-// A pulse: a thud, a click, a knock
+// A pulse: a thud, a click, a crack
 controller.haptics.pulse({ frequency: 45, duration: 120 });
 
 engine.intensity = 0.6;
@@ -131,6 +134,82 @@ const flat = controller.left.haptics.pulse({
 });
 
 flat.stop();`}
+    />
+
+    <SectionHeading>Shaping a Pulse</SectionHeading>
+    <Prose>
+      <p>
+        A pulse is a clean tone by default. <code>roughness</code> makes it a
+        burst of texture, which is the difference between a thud and a crack.{" "}
+        <code>attack</code> is how long it takes to reach full strength, and
+        a long one is a swell. <code>delay</code> holds it back, so a click
+        and then a clack are two calls and no timer.
+      </p>
+      <p>
+        <code>variation</code> is for pulses that repeat. At 0 they are a
+        metronome. At 1 they are rain: bursts arrive at random, at the same
+        rate on average, and differ in strength.
+      </p>
+    </Prose>
+    <CodeBlock
+      code={`// A crack: a burst of texture
+controller.haptics.pulse({ frequency: 180, duration: 70, roughness: 1 });
+
+// A swell
+controller.haptics.pulse({ frequency: 45, duration: 2800, roughness: 0.8, attack: 350 });
+
+// Click, then clack
+controller.right.haptics.pulse({ frequency: 260, duration: 18 });
+controller.right.haptics.pulse({ frequency: 150, duration: 35, delay: 160 });`}
+    />
+    <HardwareNote>
+      Roughness spreads a burst over a range of frequencies, and the grips
+      answer some of them less strongly than others. On a controller from
+      2020, a fully rough burst at 100 Hz measured a little under half as
+      strong as a clean one.
+    </HardwareNote>
+
+    <SectionHeading>Recipes</SectionHeading>
+    <Prose>
+      <p>
+        Specific sensations are combinations of these calls. The recipe
+        buttons in the playground play the ones below, and{" "}
+        <code>scripts/haptics_demo.ts</code> in the repository puts them into
+        three scenes.
+      </p>
+    </Prose>
+    <CodeBlock
+      code={`const { haptics, left, right } = controller;
+
+// Gunshot: a crack and a thump together
+haptics.pulse({ frequency: 180, duration: 70, roughness: 1 });
+haptics.pulse({ frequency: 55, duration: 150 });
+
+// Automatic fire: the crack, eleven times a second, until stopped
+const firing = haptics.pulse({
+  frequency: 160, duration: 45, roughness: 0.9, rate: 11, variation: 0.1,
+});
+
+// Rain: ticks at random. Each grip gets its own, so it is all around.
+const rain = [left.haptics, right.haptics].map((grip) =>
+  grip.pulse({
+    frequency: 200, duration: 12, roughness: 0.6, intensity: 0.8,
+    rate: () => storm.heaviness * 30,
+    variation: 1,
+  }),
+);
+
+// Heartbeat: two pulses in step, the second a little behind
+const lub = haptics.pulse({ frequency: 50, duration: 90, rate: () => bpm / 60 });
+const dub = haptics.pulse({
+  frequency: 65, duration: 70, intensity: 0.7, delay: 150, rate: () => bpm / 60,
+});
+
+// A metal grate bridge: bars going under the tyres, faster with speed
+const grate = haptics.pulse({
+  frequency: 190, duration: 14, intensity: 0.55,
+  rate: () => car.speed * 45,
+});`}
     />
 
     <SectionHeading>One Grip or Both</SectionHeading>

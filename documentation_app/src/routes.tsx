@@ -58,6 +58,7 @@ const ApiGyroscope = React.lazy(() => import("./pages/api/GyroscopePage"));
 const ApiAccelerometer = React.lazy(() => import("./pages/api/AccelerometerPage"));
 const ApiBattery = React.lazy(() => import("./pages/api/BatteryPage"));
 const ApiLightbar = React.lazy(() => import("./pages/api/LightbarRefPage"));
+const ApiHaptics = React.lazy(() => import("./pages/api/HapticsRefPage"));
 const ApiPlayerLeds = React.lazy(() => import("./pages/api/PlayerLedsRefPage"));
 const ApiMute = React.lazy(() => import("./pages/api/MuteRefPage"));
 const ApiAudio = React.lazy(() => import("./pages/api/AudioRefPage"));
@@ -134,6 +135,7 @@ export const routes: RouteObject[] = [
       { path: "api/audio", element: <ApiAudio /> },
       { path: "api/power-save", element: <ApiPowerSave /> },
       { path: "api/trigger-feedback", element: <ApiTriggerFeedback /> },
+      { path: "api/haptics", element: <ApiHaptics /> },
       { path: "api/orientation", element: <ApiOrientation /> },
       { path: "api/shake-detector", element: <ApiShakeDetector /> },
       { path: "api/enums", element: <ApiEnums /> },

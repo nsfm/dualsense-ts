@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { HapticsStatus } from "dualsense-ts";
-import type { Dualsense, HapticPulse, HapticTexture, HapticTone } from "dualsense-ts";
+import type { Dualsense, HapticPulse, HapticTexture, HapticTone, HapticVoice } from "dualsense-ts";
 import { ControllerContext } from "../../controller";
 
 /* ── Layout ─────────────────────────────────────────────────── */
@@ -142,7 +142,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** A short scripted drive: every voice reads the car, and the script only moves the car */
 async function drive(controller: Dualsense, cancelled: () => boolean): Promise<void> {
-  const car = { speed: 0, throttle: 0 };
+  const car = { speed: 0, throttle: 0, onBridge: 0 };
   const ease = async (to: Partial<typeof car>, ms: number) => {
     const from = { ...car };
     const steps = Math.max(1, Math.round(ms / 16));
@@ -150,6 +150,7 @@ async function drive(controller: Dualsense, cancelled: () => boolean): Promise<v
       const t = i / steps;
       car.speed = from.speed + ((to.speed ?? from.speed) - from.speed) * t;
       car.throttle = from.throttle + ((to.throttle ?? from.throttle) - from.throttle) * t;
+      car.onBridge = from.onBridge + ((to.onBridge ?? from.onBridge) - from.onBridge) * t;
       await sleep(16);
     }
   };
@@ -163,7 +164,15 @@ async function drive(controller: Dualsense, cancelled: () => boolean): Promise<v
     frequency: () => 70 + car.speed * 110,
     roughness: 0.6,
     variation: 0.4,
-    intensity: () => car.speed * 0.5,
+    intensity: () => car.speed * 0.5 * (1 - car.onBridge * 0.8),
+  });
+  // Bars of a metal grate going under the tyres: ticks, faster with speed,
+  // and strong enough to be felt over the engine
+  const grate = haptics.pulse({
+    frequency: 190,
+    duration: 14,
+    rate: () => car.speed * 45,
+    intensity: () => car.onBridge * 0.9,
   });
   await sleep(1200);
   await ease({ speed: 0.7, throttle: 0.8 }, 3500);
@@ -171,6 +180,12 @@ async function drive(controller: Dualsense, cancelled: () => boolean): Promise<v
 
   if (!cancelled()) controller.right.haptics.pulse({ frequency: 45, duration: 140 });
   await sleep(1200);
+
+  await ease({ onBridge: 1 }, 150);
+  await sleep(1300);
+  await ease({ speed: 0.95, throttle: 0.9 }, 1300);
+  await ease({ onBridge: 0 }, 150);
+  await ease({ speed: 0.7, throttle: 0.3 }, 1000);
 
   const flat = controller.left.haptics.pulse({
     frequency: 55,
@@ -187,10 +202,86 @@ async function drive(controller: Dualsense, cancelled: () => boolean): Promise<v
   controller.rumble(0);
 
   flat.stop({ fade: 200 });
+  grate.stop();
   await ease({ speed: 0 }, 800);
   road.stop({ fade: 300 });
   engine.stop({ fade: 500 });
 }
+
+/** A named effect built from the three voices. `hold` ones play until pressed again. */
+interface Recipe {
+  name: string;
+  id: string;
+  hold?: boolean;
+  /** Stop by itself after this long, for effects that repeat */
+  length?: number;
+  play: (controller: Dualsense) => HapticVoice[];
+}
+
+const RECIPES: Recipe[] = [
+  {
+    name: "Gunshot",
+    id: "gunshot",
+    play: ({ haptics }) => [
+      haptics.pulse({ frequency: 180, duration: 70, roughness: 1 }),
+      haptics.pulse({ frequency: 55, duration: 150 }),
+    ],
+  },
+  {
+    name: "Automatic fire",
+    id: "automatic",
+    length: 1400,
+    play: ({ haptics }) => [
+      haptics.pulse({ frequency: 160, duration: 45, roughness: 0.9, rate: 11, variation: 0.1 }),
+      haptics.pulse({ frequency: 60, duration: 60, rate: 11, intensity: 0.6 }),
+    ],
+  },
+  {
+    name: "Reload",
+    id: "reload",
+    play: ({ right }) => [
+      right.haptics.pulse({ frequency: 260, duration: 18 }),
+      right.haptics.pulse({ frequency: 150, duration: 35, delay: 160 }),
+    ],
+  },
+  {
+    name: "Thunder",
+    id: "thunder",
+    play: ({ haptics }) => [
+      haptics.pulse({ frequency: 45, duration: 2800, roughness: 0.8, attack: 350 }),
+    ],
+  },
+  {
+    name: "Rain",
+    id: "rain",
+    hold: true,
+    play: ({ left, right }) =>
+      [left.haptics, right.haptics].map((grip) =>
+        grip.pulse({ frequency: 200, duration: 12, roughness: 0.6, intensity: 0.8, rate: 22, variation: 1 }),
+      ),
+  },
+  {
+    name: "Heartbeat",
+    id: "heartbeat",
+    hold: true,
+    play: ({ haptics }) => [
+      haptics.pulse({ frequency: 50, duration: 90, rate: 1.2 }),
+      haptics.pulse({ frequency: 65, duration: 70, intensity: 0.7, rate: 1.2, delay: 150 }),
+    ],
+  },
+  {
+    name: "Metal grate",
+    id: "grate",
+    hold: true,
+    play: ({ haptics }) => [haptics.pulse({ frequency: 190, duration: 14, rate: 30, intensity: 0.55 })],
+  },
+];
+
+const Recipes = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
 
 /* ── Component ──────────────────────────────────────────────── */
 
@@ -201,13 +292,15 @@ export const HapticsDiagnostic: React.FC = () => {
   const [status, setStatus] = useState(haptics.status);
   const [texture, setTexture] = useState({ frequency: 90, roughness: 0.5, intensity: 0.5 });
   const [tone, setTone] = useState({ frequency: 60, intensity: 0.4 });
-  const [pulse, setPulse] = useState({ frequency: 55, duration: 80, rate: 0 });
+  const [pulse, setPulse] = useState({ frequency: 55, duration: 80, rate: 0, roughness: 0, attack: 0 });
   const [playing, setPlaying] = useState({ texture: false, tone: false, pulse: false, drive: false });
+  const [held, setHeld] = useState<Record<string, boolean>>({});
 
   // Voices read these on every block, so the sliders take effect as they move.
   const live = useRef({ texture, tone, pulse });
   live.current = { texture, tone, pulse };
   const voices = useRef<{ texture?: HapticTexture; tone?: HapticTone; pulse?: HapticPulse }>({});
+  const recipes = useRef<Record<string, HapticVoice[]>>({});
   const driving = useRef(false);
 
   useEffect(() => {
@@ -220,12 +313,17 @@ export const HapticsDiagnostic: React.FC = () => {
   }, [haptics]);
 
   useEffect(() => {
-    const held = voices.current;
+    const current = voices.current;
     return () => {
       driving.current = false;
-      held.texture?.stop();
-      held.tone?.stop();
-      held.pulse?.stop();
+      current.texture?.stop();
+      current.tone?.stop();
+      current.pulse?.stop();
+      Object.values(recipes.current).forEach((started) => {
+        started.forEach((voice) => {
+          voice.stop();
+        });
+      });
     };
   }, []);
 
@@ -265,12 +363,14 @@ export const HapticsDiagnostic: React.FC = () => {
   const firePulse = useCallback(
     (side: "left" | "both" | "right") => {
       voices.current.pulse?.stop();
-      const { frequency, duration, rate } = live.current.pulse;
+      const { frequency, duration, rate, roughness, attack } = live.current.pulse;
       const grip = side === "both" ? haptics : controller[side].haptics;
       voices.current.pulse = grip.pulse({
         frequency,
         duration,
-        // 0 on the slider means a single burst
+        roughness,
+        // 0 on these sliders means the default: as quick as it can be, and a single burst
+        attack: attack > 0 ? attack : undefined,
         rate: rate > 0 ? () => live.current.pulse.rate : undefined,
       });
       setPlaying((p) => ({ ...p, pulse: rate > 0 }));
@@ -282,6 +382,30 @@ export const HapticsDiagnostic: React.FC = () => {
     voices.current.pulse?.stop();
     setPlaying((p) => ({ ...p, pulse: false }));
   }, []);
+
+  const playRecipe = useCallback(
+    (recipe: Recipe) => {
+      const running = recipes.current[recipe.id];
+      if (recipe.hold && running?.some((voice) => voice.playing)) {
+        running.forEach((voice) => {
+          voice.stop({ fade: 100 });
+        });
+        setHeld((h) => ({ ...h, [recipe.id]: false }));
+        return;
+      }
+      const started = recipe.play(controller);
+      recipes.current[recipe.id] = started;
+      if (recipe.hold) setHeld((h) => ({ ...h, [recipe.id]: true }));
+      if (recipe.length !== undefined) {
+        setTimeout(() => {
+          started.forEach((voice) => {
+            voice.stop();
+          });
+        }, recipe.length);
+      }
+    },
+    [controller],
+  );
 
   const takeDrive = useCallback(() => {
     if (driving.current) return;
@@ -355,16 +479,39 @@ export const HapticsDiagnostic: React.FC = () => {
         <Sliders>
           <Slider label="frequency" unit=" Hz" min={30} max={300} step={1} value={pulse.frequency}
             onChange={(frequency) => { setPulse((p) => ({ ...p, frequency })); }} />
-          <Slider label="duration" unit=" ms" min={20} max={300} step={5} value={pulse.duration}
+          <Slider label="duration" unit=" ms" min={5} max={1000} step={5} value={pulse.duration}
             onChange={(duration) => { setPulse((p) => ({ ...p, duration })); }} />
           <Slider label="rate" unit=" /s" min={0} max={12} step={0.5} value={pulse.rate}
             onChange={(rate) => { setPulse((p) => ({ ...p, rate })); }} />
+          <Slider label="roughness" min={0} max={1} step={0.05} value={pulse.roughness}
+            onChange={(roughness) => { setPulse((p) => ({ ...p, roughness })); }} />
+          <Slider label="attack" unit=" ms" min={0} max={500} step={10} value={pulse.attack}
+            onChange={(attack) => { setPulse((p) => ({ ...p, attack })); }} />
         </Sliders>
       </Row>
 
       <Row $even>
         <RowTop>
-          <RowTitle>A short drive: engine, road, a curb, a flat tyre, hard braking</RowTitle>
+          <RowTitle>Recipes: each of these is a few lines of the calls above</RowTitle>
+        </RowTop>
+        <Recipes>
+          {RECIPES.map((recipe) => (
+            <Button
+              key={recipe.id}
+              $active={held[recipe.id]}
+              onClick={() => { playRecipe(recipe); }}
+              disabled={!active}
+              data-testid={`haptics-recipe-${recipe.id}`}
+            >
+              {recipe.name}
+            </Button>
+          ))}
+        </Recipes>
+      </Row>
+
+      <Row>
+        <RowTop>
+          <RowTitle>A short drive: engine, road, a curb, a metal grate, a flat tyre, hard braking</RowTitle>
           <Button $active={playing.drive} onClick={takeDrive} disabled={!active || playing.drive} data-testid="haptics-drive">
             {playing.drive ? "Driving" : "Take a drive"}
           </Button>

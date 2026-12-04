@@ -10,13 +10,15 @@ Notable changes to `dualsense-ts` are documented here. This project uses [Semant
   - Three kinds of voice: `tone()`, `texture()` and `pulse()`. Each call hands back a voice whose values can be changed while it plays, and voices mix
   - Any value that can change takes a number or a function (`Live<T>`). A function is read about fifty times a second and the voice glides between readings
   - A pulse with a `rate` repeats, following the rate like a turning wheel, so it can track something such as wheel speed
+  - A pulse can be shaped. `roughness` makes it a burst of noise, `attack` makes it swell, `delay` holds it back, and `variation` takes its repeats from a metronome to arrivals at random
   - `controller.left.haptics` and `controller.right.haptics` play on one grip
   - `haptics.enable()` is explicit, and `haptics.status` reports where things stand
   - Bluetooth only for now, in the browser and in Node.js, with no new dependency. USB is not supported yet
 - While haptics are streaming, `rumble()` plays through the same path: it mixes with other voices, and it is the same on both grips. If the stream stops, rumble goes back to the firmware on the next output tick
 - `Hertz` and `Milliseconds` join the named number types
-- `yarn tsx scripts/haptics_demo.ts`: a short drive, felt through the grips
-- Docs: a [haptics page](https://nsfm.github.io/dualsense-ts/outputs/haptics) with a playground
+- `yarn tsx scripts/haptics_demo.ts`: a drive, a firefight and a storm, felt through the grips
+- Docs: a [haptics page](https://nsfm.github.io/dualsense-ts/outputs/haptics) with a playground and recipes, and an [API reference page](https://nsfm.github.io/dualsense-ts/api/haptics)
+- `DUALSENSE_HAPTICS.md` records how haptics work on the controller, what was measured, and where each fact came from. The Bluetooth report layout was worked out by [SAxense](https://github.com/egormanga/SAxense), [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng) and [DS5Dongle](https://github.com/awalol/DS5Dongle)
 
 ## [6.16.0] - 2026-12-03
 

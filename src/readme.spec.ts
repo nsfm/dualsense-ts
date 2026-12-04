@@ -233,6 +233,24 @@ describe("README.md example snippets", () => {
       flat.stop();
       expect(flat.playing).toBe(false);
     });
+
+    it("should shape a pulse and make its repeats uneven", () => {
+      const storm = { heaviness: 0.5 };
+      const rain = controller.haptics.pulse({
+        frequency: 200,
+        duration: 12,
+        roughness: 0.6,
+        rate: () => storm.heaviness * 30,
+        variation: 1,
+      });
+
+      expect(rain.rate).toBe(15);
+      expect(rain.roughness).toBe(0.6);
+      expect(rain.variation).toBe(1);
+
+      rain.stop();
+      expect(rain.playing).toBe(false);
+    });
   });
 
   describe("Adaptive Triggers", () => {
