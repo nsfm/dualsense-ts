@@ -169,6 +169,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => (
         <StyledNavLink to="/outputs/rumble" onClick={onClose}>
           Rumble
         </StyledNavLink>
+        <StyledNavLink to="/outputs/haptics" onClick={onClose}>
+          Haptics
+        </StyledNavLink>
         <StyledNavLink to="/outputs/lightbar" onClick={onClose}>
           Lightbar
         </StyledNavLink>
@@ -319,6 +322,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => (
         </StyledNavLink>
         <StyledNavLink to="/api/trigger-feedback" onClick={onClose}>
           TriggerFeedback
+        </StyledNavLink>
+        <StyledNavLink to="/api/haptics" onClick={onClose}>
+          Haptics
         </StyledNavLink>
         <StyledNavLink to="/api/enums" onClick={onClose}>
           Enums

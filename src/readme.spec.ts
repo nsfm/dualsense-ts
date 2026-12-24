@@ -11,6 +11,7 @@ import {
   Brightness,
   MuteLedMode,
   DualsenseColor,
+  HapticsStatus,
 } from "./index";
 
 describe("README.md example snippets", () => {
@@ -183,6 +184,72 @@ describe("README.md example snippets", () => {
       expect(controller.left.rumble()).toBe(1);
       controller.left.rumble(false);
       expect(controller.left.rumble()).toBe(0);
+    });
+  });
+
+  describe("Haptics", () => {
+    const car = { speed: 0.5, wheelTurnsPerSecond: 3 };
+    const surface = { bumpiness: 0.4 };
+
+    it("should need a controller that can carry them", async () => {
+      // No controller is attached here, so there is nothing to stream to
+      await expect(controller.haptics.enable()).resolves.toBe(false);
+      expect(controller.haptics.status).toBe(HapticsStatus.Disconnected);
+      expect(controller.haptics.enabled).toBe(true);
+      expect(controller.haptics.active).toBe(false);
+    });
+
+    it("should hand back voices whose values can change", () => {
+      const road = controller.haptics.texture({
+        frequency: 90,
+        roughness: 0.5,
+        intensity: () => car.speed * surface.bumpiness,
+      });
+      const engine = controller.haptics.tone({ frequency: 40, intensity: 0.3 });
+      engine.frequency = 55;
+
+      expect(road.intensity).toBeCloseTo(0.2);
+      expect(road.roughness).toBe(0.5);
+      expect(engine.frequency).toBe(55);
+      expect(road.playing).toBe(true);
+
+      road.stop({ fade: 300 });
+      expect(road.playing).toBe(false);
+    });
+
+    it("should play pulses once or at a rate, on either grip", () => {
+      const curb = controller.right.haptics.pulse({ frequency: 45, duration: 120 });
+      const flat = controller.left.haptics.pulse({
+        frequency: 55,
+        duration: 70,
+        rate: () => car.wheelTurnsPerSecond,
+      });
+
+      // A single pulse has nothing to wait for when nothing is streaming
+      expect(curb.playing).toBe(false);
+      expect(flat.playing).toBe(true);
+      expect(flat.rate).toBe(3);
+
+      flat.stop();
+      expect(flat.playing).toBe(false);
+    });
+
+    it("should shape a pulse and make its repeats uneven", () => {
+      const storm = { heaviness: 0.5 };
+      const rain = controller.haptics.pulse({
+        frequency: 200,
+        duration: 12,
+        roughness: 0.6,
+        rate: () => storm.heaviness * 30,
+        variation: 1,
+      });
+
+      expect(rain.rate).toBe(15);
+      expect(rain.roughness).toBe(0.6);
+      expect(rain.variation).toBe(1);
+
+      rain.stop();
+      expect(rain.playing).toBe(false);
     });
   });
 

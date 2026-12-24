@@ -3,6 +3,7 @@ import { Momentary } from "./momentary";
 import { Analog, AnalogParams } from "./analog";
 import { Input, InputParams } from "../input";
 import { Intensity } from "../math";
+import { GripHaptics } from "../haptics/haptics";
 
 /** Settings for the trigger, bumpers, and analog stick on one side of the controller */
 export interface UnisenseParams extends InputParams {
@@ -22,11 +23,21 @@ export class Unisense extends Input<Unisense> {
   public readonly trigger: Trigger;
   public readonly bumper: Momentary;
   public readonly analog: Analog;
+  /**
+   * Haptic effects on this side's grip. Nothing plays until
+   * `controller.haptics.enable()` has been called.
+   */
+  public readonly haptics: GripHaptics;
   private rumbleIntensity: Intensity = 0;
 
-  constructor(params: UnisenseParams = {}) {
+  /**
+   * @param haptics The grip this half plays haptics on. A `Unisense` made
+   *   outside a controller gets one that is never heard.
+   */
+  constructor(params: UnisenseParams = {}, haptics: GripHaptics = new GripHaptics()) {
     super(params);
     const { trigger, bumper, analog } = params;
+    this.haptics = haptics;
 
     this.trigger = new Trigger({
       icon: "2",

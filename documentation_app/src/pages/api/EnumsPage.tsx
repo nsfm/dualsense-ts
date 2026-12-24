@@ -68,6 +68,10 @@ const EnumsPage: React.FC = () => (
     <Prose><p>Microphone processing modes.</p></Prose>
     <CodeBlock code={`enum MicMode { Default, Chat, ASR }`} />
 
+    <SectionHeading>HapticsStatus</SectionHeading>
+    <Prose><p>Where haptics stand on the current connection.</p></Prose>
+    <CodeBlock code={`enum HapticsStatus { Disabled, Active, Disconnected, Unsupported, Failed }`} />
+
     <SectionHeading>InputId</SectionHeading>
     <Prose><p>String identifiers for every input on the controller.</p></Prose>
     <CodeBlock code={`enum InputId {

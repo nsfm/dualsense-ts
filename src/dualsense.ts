@@ -34,6 +34,7 @@ import {
   ResolvedCalibration,
 } from "./hid";
 import { Intensity } from "./math";
+import { Haptics } from "./haptics/haptics";
 import {
   Orientation,
   type OrientationParams,
@@ -135,6 +136,12 @@ export class Dualsense extends Input<Dualsense> {
   public readonly audio = new Audio();
   /** Per-subsystem power save controls (disable touch, motion, haptics, audio) */
   public readonly powerSave = new PowerSaveControl();
+  /**
+   * Haptic feedback: effects played on the grip actuators as waveforms.
+   * Call `haptics.enable()` first. Once it is running, `rumble()` plays
+   * through the same path, evenly on both sides, and mixes with effects.
+   */
+  public readonly haptics: Haptics;
 
   /**
    * Fused orientation from Madgwick AHRS sensor fusion.
@@ -228,6 +235,22 @@ export class Dualsense extends Input<Dualsense> {
   constructor(params: DualsenseParams = {}) {
     super(params);
 
+    // If a HID instance was supplied externally (e.g. by DualsenseManager),
+    // the owner is responsible for driving discovery + reconnection.
+    // `hid: null` creates a headless instance with no provider - useful for
+    // placeholder controllers in UIs where WebHID may not be available.
+    // Otherwise, construct a default platform provider and run our own
+    // discovery loop.
+    const externallyManaged = params.hid !== undefined;
+    this.hid =
+      params.hid === null
+        ? new DualsenseHID(new NullHIDProvider())
+        : (params.hid ?? new DualsenseHID(new PlatformHIDProvider()));
+    this.haptics = new Haptics(this.hid, {
+      left: () => this.left.rumble(),
+      right: () => this.right.rumble(),
+    });
+
     this.ps = new Momentary({
       icon: "㎰",
       name: "Home",
@@ -275,16 +298,22 @@ export class Dualsense extends Input<Dualsense> {
       name: "D-pad",
       ...(params.dpad ?? {}),
     });
-    this.left = new Unisense({
-      icon: "L",
-      name: "Left",
-      ...(params.left ?? {}),
-    });
-    this.right = new Unisense({
-      icon: "R",
-      name: "Right",
-      ...(params.right ?? {}),
-    });
+    this.left = new Unisense(
+      {
+        icon: "L",
+        name: "Left",
+        ...(params.left ?? {}),
+      },
+      this.haptics.left,
+    );
+    this.right = new Unisense(
+      {
+        icon: "R",
+        name: "Right",
+        ...(params.right ?? {}),
+      },
+      this.haptics.right,
+    );
     this.touchpad = new Touchpad({
       icon: "⎚",
       name: "Touchpad",
@@ -316,17 +345,6 @@ export class Dualsense extends Input<Dualsense> {
     this.shake = new ShakeDetector(params.shake);
 
     this.connection[InputSet](false);
-    // If a HID instance was supplied externally (e.g. by DualsenseManager),
-    // the owner is responsible for driving discovery + reconnection.
-    // `hid: null` creates a headless instance with no provider - useful for
-    // placeholder controllers in UIs where WebHID may not be available.
-    // Otherwise, construct a default platform provider and run our own
-    // discovery loop.
-    const externallyManaged = params.hid !== undefined;
-    this.hid =
-      params.hid === null
-        ? new DualsenseHID(new NullHIDProvider())
-        : (params.hid ?? new DualsenseHID(new PlatformHIDProvider()));
     this.hid.register((state: DualsenseHIDState) => {
       this.processHID(state);
     });
@@ -407,9 +425,23 @@ export class Dualsense extends Input<Dualsense> {
       // while the controller is meant to be in rumble mode, a rumble command
       // goes out on every tick, and every report the loop sends carries the
       // flags. Otherwise none does, and the actuators are left to audio.
+      //
+      // Rumble has one wanted state, on `left` and `right`, and two things
+      // that can play it. While the haptics stream is running it plays
+      // rumble itself, and rumble mode would mute it, so the controller is
+      // kept out of rumble mode. Whenever the stream is not running, for
+      // whatever reason, this loop plays rumble through the firmware as it
+      // always has. The choice is made again on every tick, so a stream
+      // that stops needs no hand-over.
       const leftRumble = this.left.rumble();
       const rightRumble = this.right.rumble();
-      if (leftRumble > 0 || rightRumble > 0) {
+      if (this.haptics.active) {
+        rumbleMemo.fade = 0;
+        if (rumbleMemo.release) {
+          this.hid.releaseRumble();
+          rumbleMemo.release = false;
+        }
+      } else if (leftRumble > 0 || rightRumble > 0) {
         // The firmware also stops a rumble by itself, five seconds after
         // the last rumble command.
         this.hid.setRumble(leftRumble * 255, rightRumble * 255);
@@ -499,6 +531,7 @@ export class Dualsense extends Input<Dualsense> {
   public dispose(): void {
     this.timers.forEach((timer) => { clearInterval(timer); });
     this.timers.length = 0;
+    this.haptics.dispose();
     this.hid.dispose();
   }
 

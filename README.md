@@ -11,7 +11,8 @@ Check out the **[interactive docs](https://nsfm.github.io/dualsense-ts/)**! Conn
 - **Automatic connection and reconnection** even when connection type changes
 - **[Multiplayer support](https://nsfm.github.io/dualsense-ts/multiplayer)**, allowing up to 31 connected controllers at a time
 - **Lighting control** covering [RGB light bars](https://nsfm.github.io/dualsense-ts/outputs/lightbar), [player LEDs](https://nsfm.github.io/dualsense-ts/outputs/player-leds), and [mute button](https://nsfm.github.io/dualsense-ts/outputs/mute-led)
-- **Full haptics control** over independent [left/right rumble](https://nsfm.github.io/dualsense-ts/outputs/rumble) and [trigger haptics](https://nsfm.github.io/dualsense-ts/outputs/trigger-effects)
+- **[Haptic feedback](https://nsfm.github.io/dualsense-ts/outputs/haptics)** on the grip actuators: textures, tones and pulses that follow your game state
+- **[Rumble](https://nsfm.github.io/dualsense-ts/outputs/rumble) and [adaptive triggers](https://nsfm.github.io/dualsense-ts/outputs/trigger-effects)**, each side controlled independently
 - **[Touchpad support](https://nsfm.github.io/dualsense-ts/inputs/touchpad)** with full multi-touch handling
 - **[Motion tracking](https://nsfm.github.io/dualsense-ts/inputs/motion)** via factory-calibrated gyroscope and accelerometer, with built-in [orientation tracking](https://nsfm.github.io/dualsense-ts/api/orientation) and [shake detection](https://nsfm.github.io/dualsense-ts/api/shake-detector)
 - **[Battery status](https://nsfm.github.io/dualsense-ts/inputs/battery)** including level and charging state
@@ -298,6 +299,54 @@ controller.right.trigger.on("change", (trigger) => {
   controller.right.rumble(trigger.pressure);
 });
 ```
+
+#### [Haptics](https://nsfm.github.io/dualsense-ts/outputs/haptics)
+
+The DualSense has no rumble motors. Each grip holds an actuator that plays a waveform, and rumble is the firmware playing a fixed tone through them. Haptics let you play your own. Every effect is a voice: starting one hands it back, and you can change it while it plays.
+
+```typescript
+// Nothing is sent until haptics are enabled
+await controller.haptics.enable();
+
+// Continuous voices play until stopped. A value can be a function,
+// which is read about fifty times a second while the voice plays.
+const road = controller.haptics.texture({
+  frequency: 90,
+  roughness: 0.5,
+  intensity: () => car.speed * surface.bumpiness,
+});
+const engine = controller.haptics.tone({ frequency: 40, intensity: 0.3 });
+engine.frequency = 55;
+
+// A pulse plays once, on both grips or on one
+controller.right.haptics.pulse({ frequency: 45, duration: 120 });
+
+// With a rate it repeats, and the rate can change at any time
+const flat = controller.left.haptics.pulse({
+  frequency: 55,
+  duration: 70,
+  rate: () => car.wheelTurnsPerSecond,
+});
+
+// Roughness makes a pulse out of texture. Variation makes its repeats
+// uneven: at 1 they arrive at random, like rain
+const rain = controller.haptics.pulse({
+  frequency: 200,
+  duration: 12,
+  roughness: 0.6,
+  rate: () => storm.heaviness * 30,
+  variation: 1,
+});
+
+flat.stop();
+road.stop({ fade: 300 });
+```
+
+A pulse can also swell (`attack`) and wait (`delay`). The [haptics page](https://nsfm.github.io/dualsense-ts/outputs/haptics) builds a gunshot, a heartbeat and a metal grate bridge out of these, with a playground to feel them in.
+
+Haptics work over Bluetooth, in the browser and in Node.js, with nothing extra to install. USB is not supported yet: there `enable()` resolves to `false` and `controller.haptics.status` says why.
+
+While haptics are streaming, `controller.rumble()` plays through the same path. It mixes with your voices, and both grips play the same tone at the same strength, where firmware rumble is several times stronger on the left. If the stream stops, rumble goes back to the firmware by itself.
 
 #### [Adaptive Triggers](https://nsfm.github.io/dualsense-ts/outputs/trigger-effects)
 
@@ -838,4 +887,7 @@ This is a BlueZ-specific issue; Windows and macOS pair without any fuss. The sta
 - [nowrep](https://github.com/nowrep)'s [dualsensectl](https://github.com/nowrep/dualsensectl) - DualSense firmware info reference
 - [chronovore](https://sr.ht/~chronovore)'s [titania](https://sr.ht/~chronovore/titania/) - DualSense Access HID protocol reference
 - [jfedor](https://github.com/jfedor2)'s [PS Access Profiles](https://www.jfedor.org/ps-access/) - DualSense Access profile format reference
+- [egormanga](https://github.com/egormanga)'s [SAxense](https://github.com/egormanga/SAxense) - DualSense Bluetooth haptics report reference
+- [chiaki-ng](https://github.com/chiaki-ng/chiaki-ng) - DualSense Bluetooth haptics report reference
+- [awalol](https://github.com/awalol)'s [DS5Dongle](https://github.com/awalol/DS5Dongle) - DualSense Bluetooth haptics and audio report reference
 - [Contributors to `dualsense-ts` on Github](https://github.com/nsfm/dualsense-ts/graphs/contributors)

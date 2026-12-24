@@ -23,11 +23,23 @@ const TypesPage: React.FC = () => (
       properties={[
         { name: "Force", type: "number", description: "Signed intensity from -1 to 1. Used for axis values." },
         { name: "Magnitude", type: "number", description: "Unsigned intensity from 0 to 1. Used for triggers, deadzone, battery level." },
-        { name: "Intensity", type: "number", description: "Unsigned intensity from 0 to 1. Alias for Magnitude, used for rumble." },
+        { name: "Intensity", type: "number", description: "Unsigned intensity from 0 to 1. Alias for Magnitude, used for rumble and haptics." },
+        { name: "Hertz", type: "number", description: "Times per second. Used for haptic frequencies and pulse rates." },
+        { name: "Milliseconds", type: "number", description: "A length of time. Used for haptic durations, delays and fades." },
         { name: "Radians", type: "number", description: "Angle in radians (typically -PI to PI)." },
         { name: "Degrees", type: "number", description: "Angle in degrees (0 to 360)." },
       ]}
     />
+
+    <SectionHeading>Live</SectionHeading>
+    <Prose>
+      <p>
+        A value, or a function the library calls to read the current one.
+        Haptic voices take these for anything that can change while they
+        play.
+      </p>
+    </Prose>
+    <CodeBlock code={`type Live<T> = T | (() => T);`} />
 
     <SectionHeading>RGB</SectionHeading>
     <CodeBlock
