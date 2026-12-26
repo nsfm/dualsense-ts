@@ -2,6 +2,19 @@
 
 Notable changes to `dualsense-ts` are documented here. This project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Motion readings change in this release. The [migration guide](MIGRATION_GUIDE.md) says what to do about numbers tuned against the old ones.
+
+### Fixed
+
+- Motion timing ran three times too fast. The controller's sensor clock counts thirds of a microsecond and the library read it as microseconds. Fused `orientation` turned three times as far as the controller did, `shake.inputRate` read a third of the real report rate (83 for a controller reporting 250 times a second), and `shake.frequency`, `shake.fundamental` and the bins of `shake.spectrum` read a third of the real frequency. `shake.intensity` and `shake.active` are unaffected
+
+### Changed
+
+- **Breaking: values you may have tuned against.** If you chose a `shake.frequency` threshold or an orientation sensitivity by feel, it was chosen against the old numbers: frequencies now read three times higher and rotation a third as far. The Madgwick `beta` also acts over real time now, so the accelerometer pulls the fused orientation back a third as fast as it did
+- `controller.sensorTimestamp` is unchanged, but it was documented as microseconds wrapping every 71.6 minutes. It is the controller's raw count: thirds of a microsecond, wrapping about every 23.9 minutes. Divide a difference by 3,000,000 for seconds. Code that followed the old docs and divided by 1,000,000 has the same factor of three
+
 ## [6.16.0] - 2026-12-03
 
 ### Fixed

@@ -123,9 +123,10 @@ const shaking =
         Each input report includes a monotonic sensor timestamp from the
         controller's hardware clock, exposed as{" "}
         <code>controller.sensorTimestamp</code>. The value counts in
-        microseconds and wraps at 2<sup>32</sup> (~71.6 minutes). Use it to
-        compute precise time deltas between motion samples for gyroscope
-        integration or any other frame-rate-independent motion processing.
+        thirds of a microsecond, three million to the second, and wraps at
+        2<sup>32</sup> (about every 23.9 minutes). Use it to compute precise
+        time deltas between motion samples for gyroscope integration or any
+        other frame-rate-independent motion processing.
       </p>
     </Prose>
     <CodeBlock
@@ -138,7 +139,7 @@ controller.gyroscope.on("change", () => {
   const dt = (now >= prevTimestamp
     ? now - prevTimestamp
     : 0xFFFFFFFF - prevTimestamp + now + 1
-  ) / 1_000_000; // convert µs to seconds
+  ) / 3_000_000; // ticks to seconds
 
   prevTimestamp = now;
 
